@@ -1,0 +1,43 @@
+jenkins:
+  systemMessage: "CloudBase local CI. Runs the same checks as GitHub Actions; it never publishes images or deploys."
+  numExecutors: 3
+  mode: NORMAL
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_ID:-admin}"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+unclassified:
+  location:
+    url: "${JENKINS_URL:-http://localhost:8090/}"
+
+jobs:
+  - script: >
+      pipelineJob('cloudbase') {
+        description('Backend tests, frontend build, deploy-script tests and Docker image builds from the Jenkinsfile.')
+        logRotator { numToKeep(20) }
+        properties {
+          pipelineTriggers {
+            triggers {
+              pollSCM { scmpoll_spec('H/5 * * * *') }
+            }
+          }
+        }
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('${CLOUDBASE_REPO_URL:-https://github.com/eid-12/DevOps_APP.git}') }
+                branch('*/${CLOUDBASE_BRANCH:-master}')
+              }
+            }
+            scriptPath('Jenkinsfile')
+            lightweight(true)
+          }
+        }
+      }

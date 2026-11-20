@@ -1,56 +1,55 @@
-# Install Jenkins using Docker Compose
+# Jenkins (local CI)
 
-This repository contains a Docker Compose configuration for a quick installation of Jenkins. This setup is not intended for production systems.
+Jenkins in Docker Compose with its own Docker-in-Docker daemon, based on the
+[official Docker instructions](https://www.jenkins.io/doc/book/installing/docker/). It runs the
+same checks as the pull-request part of `.github/workflows/ci-cd.yml`, from the root
+[`Jenkinsfile`](../Jenkinsfile):
 
-Credits: This approach is mostly based on the [offical instructions](https://www.jenkins.io/doc/book/installing/docker/) but takes advantage of Docker Compose (by using a `docker-compose.yml` file) to reduce the number of steps needed to get Jenkins up and running.
+1. Backend tests (JDK 17, `mvn clean verify`, plus the check that local config is not packaged)
+2. Frontend build (`npm ci`, `npm audit`, `npm run build`)
+3. Deploy-script tests (`shellcheck` and `deploy/test/run-tests.sh` against the mock Portainer)
+4. Backend and frontend Docker image builds, without pushing them
 
-# Docker Installation
+Jenkins never publishes images or deploys. Production stays on GitHub Actions.
 
-## Step 1
+Merged from [eid-12/install-jenkins-docker](https://github.com/eid-12/install-jenkins-docker) with its history.
+It is meant for a local machine, not production: the Docker-in-Docker container is privileged.
 
-Install Docker locally (probably using Docker Desktop is the easiest approach).
+## Start
 
-## Step 2
-
-Clone this repository or download it's contents. 
-
-## Step 2
-
-Open a terminal window in the same directory where the `Dockerfile` from this repository is located. Build the Jenkins Docker image:
-
-```
-docker build -t my-jenkins .
-```
-
-## Step 3
-
-Start Jenkins:
-
-```
-docker compose up -d
+```bash
+cd jenkins
+cp .env.example .env        # set JENKINS_ADMIN_PASSWORD
+docker compose up -d --build
 ```
 
-## Step 4
+Open <http://localhost:8090> and sign in as `admin` with the password from `.env`. There is no
+setup wizard. Plugins, the admin user and the **cloudbase** pipeline job are all preconfigured in
+[`plugins.txt`](plugins.txt) and [`casc/jenkins.yaml`](casc/jenkins.yaml). The job polls `master`
+every 5 minutes. Use **Build Now** to run it right away.
 
-Open Jenkins by going to: [http://localhost:8080/](http://localhost:8080/) and finish the installation process.
+| Setting | Default | |
+|---|---|---|
+| `JENKINS_PORT` | `8090` | UI port, bound to 127.0.0.1 (8080 belongs to the API) |
+| `JENKINS_ADMIN_ID` / `JENKINS_ADMIN_PASSWORD` | `admin` / required | applied again on every start |
+| `CLOUDBASE_REPO_URL` / `CLOUDBASE_BRANCH` | this repo / `master` | what the job builds |
 
-## Step 5
+## Stop, restart, remove
 
-If you wish to stop Jenkins and get back to it later, run:
-
+```bash
+docker compose down                       # stop; jobs and history are kept in volumes
+docker compose up -d                      # start again
+docker compose down --volumes --rmi all   # remove everything, including build history
 ```
-docker compose down
-```
 
-If you wish to start Jenkins again later, just run the same comand from Step 3.
+## Layout
 
-
-# Removing Jenkins
-
-Once you are done playing with Jenkins maybe it is time to clean things up.
-
-Run the following comand to terminate Jenkins and to remove all volumes and images used:
-
-```
-docker compose down --volumes --rmi all 
+```text
+jenkins/
+├── Dockerfile                    jenkins/jenkins:lts-jdk21 + git + docker CLI + plugins
+├── docker-compose.yml            Jenkins + docker:dind on a private network (TLS)
+├── plugins.txt                   installed at image build time
+├── casc/jenkins.yaml             Configuration as Code: security, URL, the cloudbase job
+├── agents/deploy-tests.Dockerfile  bash, curl, jq, node, shellcheck for the deploy tests
+└── .env.example
 ```

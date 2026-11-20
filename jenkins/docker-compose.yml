@@ -1,37 +1,48 @@
+name: cloudbase-jenkins
+
 services:
   jenkins-docker:
     image: docker:dind
-    container_name: jenkins-docker
+    container_name: cloudbase-jenkins-docker
+    restart: unless-stopped
     privileged: true
     environment:
       - DOCKER_TLS_CERTDIR=/certs
     volumes:
       - jenkins-docker-certs:/certs/client
+      # Same path as in Jenkins, so pipeline containers can mount the job workspace.
       - jenkins-data:/var/jenkins_home
-    ports:
-      - "2376:2376"
+      - jenkins-docker-data:/var/lib/docker
+    # No published port: only Jenkins talks to this daemon, over the private network with TLS.
     networks:
       jenkins:
         aliases:
           - docker
     command: --storage-driver overlay2
 
-  my-jenkins:
-    image: my-jenkins
+  jenkins:
+    image: cloudbase-jenkins
     build:
       context: .
-    container_name: my-jenkins
-    restart: on-failure
+    container_name: cloudbase-jenkins
+    restart: unless-stopped
+    depends_on:
+      - jenkins-docker
     environment:
       - DOCKER_HOST=tcp://docker:2376
       - DOCKER_CERT_PATH=/certs/client
       - DOCKER_TLS_VERIFY=1
+      - JENKINS_ADMIN_ID=${JENKINS_ADMIN_ID:-admin}
+      - JENKINS_ADMIN_PASSWORD=${JENKINS_ADMIN_PASSWORD:?Set JENKINS_ADMIN_PASSWORD in jenkins/.env}
+      - JENKINS_URL=http://localhost:${JENKINS_PORT:-8090}/
+      - CLOUDBASE_REPO_URL=${CLOUDBASE_REPO_URL:-https://github.com/eid-12/DevOps_APP.git}
+      - CLOUDBASE_BRANCH=${CLOUDBASE_BRANCH:-master}
     volumes:
       - jenkins-data:/var/jenkins_home
       - jenkins-docker-certs:/certs/client:ro
+    # Local only; 8080 belongs to the CloudBase API in the root docker-compose.yml.
     ports:
-      - "8080:8080"
-      - "50000:50000"
+      - "127.0.0.1:${JENKINS_PORT:-8090}:8080"
     networks:
       - jenkins
 
@@ -41,4 +52,5 @@ networks:
 
 volumes:
   jenkins-docker-certs:
+  jenkins-docker-data:
   jenkins-data:

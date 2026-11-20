@@ -35,6 +35,8 @@ A private PaaS running on a Mini PC: users create projects and services (a GitHu
 │   ├── portainer-deploy.sh       CI/CD rollout + automatic rollback
 │   └── test/                     deploy-script tests (mock Portainer)
 ├── docs/                    architecture, operations, backend and frontend docs
+├── jenkins/                 local Jenkins (Docker Compose + Docker-in-Docker) that runs the Jenkinsfile
+├── Jenkinsfile              the CI checks for Jenkins (no publish, no deploy)
 ├── .github/workflows/ci-cd.yml
 ├── docker-compose.yml       local stack, built from source
 └── .env.example             local variables
@@ -76,6 +78,8 @@ cd backend  && mvn clean verify                 # unit tests + package
 cd frontend && npm ci && npm run build          # strict type/template check + production build
 bash deploy/test/run-tests.sh                   # deploy script scenarios (needs bash, curl, jq, node)
 ```
+
+The same checks also run in a local Jenkins: `cd jenkins && cp .env.example .env && docker compose up -d --build`, then <http://localhost:8090> (see [`jenkins/README.md`](jenkins/README.md)).
 
 Verify from clean outputs so stale `target/` classes cannot hide a compile error.
 

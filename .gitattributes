@@ -1,2 +1,5 @@
 # Shell scripts run on Linux (CI runners, containers); keep LF even in Windows checkouts.
 *.sh text eol=lf
+# Jenkins files are read inside Linux containers.
+jenkins/** text eol=lf
+Jenkinsfile text eol=lf
