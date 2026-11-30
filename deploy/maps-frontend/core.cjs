@@ -50,7 +50,10 @@ async function deployMaps({ release, digest, api, publicHealthy, sleep, record =
   if (!rollbackRef) fail('No immutable rollback image is available; no change attempted');
   if (!await publicHealthy(false)) fail('Existing public Maps page is unavailable; no change attempted');
 
-  const summary = { target: TARGET, stackId: stack.Id, previousImage: previousRef, previousImageId: oldImage.Id, rollbackImage: rollbackRef, desiredImage: desired, release };
+  const peerEvidence = items => items.filter(c => c.Labels?.['com.docker.compose.project'] === PROJECT && !c.Names?.includes('/' + TARGET)).map(c => ({
+    id: c.Id, service: c.Labels?.['com.docker.compose.service'], imageId: c.ImageID, state: c.State, created: c.Created
+  }));
+  const summary = { target: TARGET, stackId: stack.Id, previousImage: previousRef, previousImageId: oldImage.Id, rollbackImage: rollbackRef, desiredImage: desired, release, peersBefore: peerEvidence(containers) };
   record({ ...summary, status: 'planned' });
   await api('POST', docker(`/images/create?fromImage=${REPOSITORY + '@' + digest}`), undefined, true);
   const newImage = await api('GET', docker(`/images/${REPOSITORY + '@' + digest}/json`));
@@ -110,7 +113,7 @@ async function deployMaps({ release, digest, api, publicHealthy, sleep, record =
     const result = { ...summary, status: 'deployed', unchangedOtherServices: peers.length }; record(result); return result;
   }
   if (health === 'other-services-changed') {
-    record({ ...summary, status: 'unknown-other-services' });
+    record({ ...summary, status: 'unknown-other-services', peersAfter: peerEvidence(await list()) });
     fail('Other service containers changed; no additional stack mutation attempted');
   }
   const rollbackState = await readState();

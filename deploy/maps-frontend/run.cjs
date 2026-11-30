@@ -60,6 +60,7 @@ async function api(method, route, body, stream = false) {
       rollbackDigest: value.rollbackImage?.match(/sha256:[0-9a-f]{64}$/)?.[0] };
     fs.writeFileSync(evidence, JSON.stringify({time:new Date().toISOString(),...safe},null,2));
     console.log('[maps-deploy] ' + value.status + ': ' + value.target);
+    if (value.peersBefore) console.log('[maps-deploy] peer evidence: ' + JSON.stringify({ before: value.peersBefore, after: value.peersAfter }));
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
       `\n### Maps frontend: ${value.status}\n- Previous image ID: \`${value.previousImageId}\`\n- Rollback digest: \`${safe.rollbackDigest}\`\n- Target: \`${value.desiredImage}\`\n`);
   };
