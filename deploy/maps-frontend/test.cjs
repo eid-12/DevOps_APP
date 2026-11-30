@@ -12,7 +12,7 @@ function fixture(options = {}) {
   const stack = () => ({Id:7,Name:PROJECT,EndpointId:3,Type:2,GitConfig:options.gitManaged ? {URL:'https://example.test/repo'} : null,Env:copy(state.env)});
   const list = () => [
     {Id:state.frontId,Names:['/'+TARGET],Image:state.ref,State:'running',Labels:{'com.docker.compose.project':PROJECT,'com.docker.compose.service':'frontend'}},
-    {Id:options.peerChanged && state.puts.length ? 'database-external' : 'database',Names:['/database'],Image:options.shared ? oldRef : 'mysql:8',State:'running',Labels:{'com.docker.compose.project':PROJECT,'com.docker.compose.service':'database'}}
+    {Id:options.peerChanged && state.puts.length ? 'database-external' : 'database',Names:['/database'],Image:options.shared ? oldRef : 'mysql:8',ImageID:oldId,State:'running',Labels:{'com.docker.compose.project':PROJECT,'com.docker.compose.service':'database'}}
   ];
   const api = async (method, route, body) => {
     if (method === 'GET' && route === '/stacks') return [stack()];
@@ -26,6 +26,7 @@ function fixture(options = {}) {
     }
     if (route.includes('/images/')) {
       const ref = decodeURIComponent(route.split('/images/')[1].replace(/\/json$/, ''));
+      if (ref === 'mysql:8') return {Id:options.pendingPeerImage ? newId : oldId};
       return ref === oldId ? {Id:oldId,RepoDigests:options.noRollback ? [] : [oldDigest]} : {Id:newId,Config:{Labels:{'org.opencontainers.image.revision':options.wrongRevision ? 'c'.repeat(40) : release}}};
     }
     if (method === 'PUT' && route === '/stacks/7?endpointId=3') {
@@ -57,6 +58,7 @@ function fixture(options = {}) {
   {const f=fixture({preflightChange:true});await assert.rejects(deployMaps(f.config),/changed during preflight/);assert.equal(f.state.puts.length,0);console.log('PASS: operator changes during image pull are preserved');}
   {const f=fixture({operatorChange:true});await assert.rejects(deployMaps(f.config),/outside this rollout/);assert.equal(f.state.puts.length,1);assert.ok(f.state.source.includes('external edit'));console.log('PASS: concurrent operator change prevents blind rollback');}
   {const f=fixture({peerChanged:true});await assert.rejects(deployMaps(f.config),/Other service containers changed/);assert.equal(f.state.puts.length,1);console.log('PASS: backend/container changes stop further mutation');}
+  {const f=fixture({pendingPeerImage:true});await assert.rejects(deployMaps(f.config),/pending image change/);assert.equal(f.state.putCalls,0);console.log('PASS: pending backend image changes prevent a frontend-only stack update');}
   {const f=fixture({ambiguous:true});await assert.rejects(deployMaps(f.config),/ambiguous Compose change/);assert.equal(f.state.putCalls,0);console.log('PASS: ambiguous Compose image references refused');}
   {const f=fixture({gitManaged:true});await assert.rejects(deployMaps(f.config),/Git-managed/);assert.equal(f.state.putCalls,0);console.log('PASS: Git-managed stack is not overwritten');}
   {const f=fixture({noRollback:true});await assert.rejects(deployMaps(f.config),/No immutable rollback image/);assert.equal(f.state.putCalls,0);console.log('PASS: unavailable rollback image prevents deployment');}

@@ -45,6 +45,11 @@ async function deployMaps({ release, digest, api, publicHealthy, sleep, record =
   replaceImage(source, previousRef, previousRef); // Validate the literal image field before any mutation.
   const peers = containers.filter(c => c.Labels?.['com.docker.compose.project'] === PROJECT && c.Id !== before.Id);
   if (peers.some(c => c.Image === previousRef)) fail('Another service shares the frontend image; deployment refused');
+  for (const peer of peers) {
+    if (!validDigest(peer.ImageID) || !/^[\w./:@-]+$/.test(peer.Image || '')) fail('Other service image identity is unavailable; no stack update attempted');
+    const resolved = await api('GET', docker(`/images/${peer.Image}/json`));
+    if (resolved.Id !== peer.ImageID) fail('Another service has a pending image change; deploy it separately before updating the Maps frontend');
+  }
   const oldImage = await api('GET', docker(`/images/${encodeURIComponent(before.Image)}/json`));
   const rollbackRef = oldImage.RepoDigests?.find(ref => /^[\w./:@-]+@sha256:[0-9a-f]{64}$/.test(ref));
   if (!rollbackRef) fail('No immutable rollback image is available; no change attempted');
@@ -61,7 +66,7 @@ async function deployMaps({ release, digest, api, publicHealthy, sleep, record =
   const planned = replaceImage(source, previousRef, desired);
   const rollback = replaceImage(source, previousRef, rollbackRef);
   const readState = async () => ({ stack: await api('GET', `/stacks/${stack.Id}`), source: (await api('GET', `/stacks/${stack.Id}/file`)).StackFileContent });
-  const peersUnchanged = current => peers.every(peer => current.some(c => c.Id === peer.Id && c.Image === peer.Image && (peer.State !== 'running' || c.State === 'running')));
+  const peersUnchanged = current => peers.every(peer => current.some(c => c.Id === peer.Id && c.ImageID === peer.ImageID && (peer.State !== 'running' || c.State === 'running')));
   const verify = async (imageId, localized) => {
     let stable = 0;
     for (let i = 0; i < attempts; i++) {
