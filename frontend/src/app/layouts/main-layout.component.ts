@@ -37,7 +37,6 @@ import { PressableDirective } from '../shared/directives/pressable.directive';
           CloudBase
         </a>
 
-        <a *ngIf="locale.isHome()" [href]="locale.language() === 'ar' ? '/' : '/ar/'" class="public-language-link" [attr.lang]="locale.language() === 'ar' ? 'en' : 'ar'">{{ copy().switchLanguage }}</a>
         <button
           type="button"
           class="navbar-toggle"
