@@ -1056,6 +1056,13 @@ public class ProjectServiceImpl implements ProjectService {
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
+            for (Throwable t = e; t != null; t = t.getCause()) {
+                // Output is buffered up to WebClient's in-memory limit (256 KB), so one command cannot exhaust the API.
+                if (t instanceof org.springframework.core.io.buffer.DataBufferLimitException) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                            "The command printed more than 256 KB. Narrow it down, for example: your-command | head -n 200");
+                }
+            }
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not run command. Try again after Deploy.");
         }
     }
