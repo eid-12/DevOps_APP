@@ -35,6 +35,9 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     /** deployments/logs are per service; services carries the status of every service in one project. */
     private static final Pattern TOPIC = Pattern.compile("^/topic/(deployments|logs|services|users)/([A-Za-z0-9_-]+)$");
 
+    /** Open live connections per account (a few tabs and devices need far fewer). */
+    static final int MAX_SESSIONS_PER_USER = 20;
+
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final ServiceRepository serviceRepository;
@@ -63,6 +66,13 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         if (StompCommand.CONNECT.equals(accessor.getCommand())) {
             Claims claims = authenticate(accessor);
             UserEntity user = currentUser(claims.getSubject());
+            // Every open socket costs memory and per-event checks: one account cannot hold an unbounded number.
+            long open = sessions.values().stream()
+                    .filter(a -> a.getPrincipal() instanceof UserEntity u && u.getId().equals(user.getId()))
+                    .count();
+            if (open >= MAX_SESSIONS_PER_USER) {
+                throw new IllegalArgumentException("Too many live connections for this account. Close some tabs and reload.");
+            }
             UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
                     user,
                     null,

@@ -121,6 +121,24 @@ class StompOutboundGuardTest {
     }
 
     @Test
+    void oneAccountCannotHoldUnlimitedLiveConnections() {
+        for (int i = 0; i < StompAuthChannelInterceptor.MAX_SESSIONS_PER_USER; i++) {
+            StompHeaderAccessor a = StompHeaderAccessor.create(StompCommand.CONNECT);
+            a.setSessionId("s-" + i);
+            a.setNativeHeader("Authorization", "Bearer t");
+            a.setLeaveMutable(true);
+            interceptor.preSend(MessageBuilder.createMessage(new byte[0], a.getMessageHeaders()), mock(MessageChannel.class));
+        }
+        StompHeaderAccessor extra = StompHeaderAccessor.create(StompCommand.CONNECT);
+        extra.setSessionId("s-extra");
+        extra.setNativeHeader("Authorization", "Bearer t");
+        extra.setLeaveMutable(true);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> interceptor.preSend(
+                MessageBuilder.createMessage(new byte[0], extra.getMessageHeaders()), mock(MessageChannel.class)));
+        assertEquals(StompAuthChannelInterceptor.MAX_SESSIONS_PER_USER, interceptor.connectedSessionCount());
+    }
+
+    @Test
     void theInboxChannelIsItsOwnersOnly() {
         stomp(StompCommand.CONNECT);
         Message<?> own = delivery("/topic/users/u1");
