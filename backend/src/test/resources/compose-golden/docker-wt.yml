@@ -25,6 +25,10 @@ services:
       - /var/lib/cloudbase/users/u-owner1/proj-1/svc-dock1:/app/data
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+      - MKNOD
+      - AUDIT_WRITE
     networks:
       - project-proj-1
   watchtower:
@@ -43,6 +47,10 @@ services:
       DOCKER_API_VERSION: "1.44"
     labels:
       com.centurylinklabs.watchtower.enable: "false"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     deploy:
       resources:
         limits:

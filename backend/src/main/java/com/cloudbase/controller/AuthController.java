@@ -91,6 +91,12 @@ public class AuthController {
         return authService.changePassword(user, request.currentPassword(), request.newPassword());
     }
 
+    /** Ends every session of this account, on all devices, including this one. */
+    @PostMapping("/sign-out-everywhere")
+    public com.cloudbase.dto.AuthDtos.MessageResponse signOutEverywhere(@AuthenticationPrincipal UserEntity user) {
+        return authService.signOutEverywhere(user);
+    }
+
     @PostMapping("/onboarding/dismiss")
     public UserAccount dismissOnboarding(@AuthenticationPrincipal UserEntity user) {
         return authService.dismissOnboarding(user);

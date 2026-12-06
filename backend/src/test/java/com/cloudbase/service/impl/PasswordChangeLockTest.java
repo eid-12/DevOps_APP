@@ -56,6 +56,18 @@ class PasswordChangeLockTest {
     }
 
     @Test
+    void signOutEverywhereRevokesEveryEarlierTokenAndResetLink() {
+        String session = jwt.generateToken("u1", "USER", 0);
+        String link = jwt.generatePasswordResetToken("u1", 0);
+        auth.signOutEverywhere(user);
+        verify(users).lockById("u1");
+        assertEquals(1, user.getSessionVersion());
+        // The filter accepts a token only at the current version: this one, and the open reset link, are dead.
+        assertEquals(false, jwt.isCurrentSession(jwt.parseToken(session), user.getSessionVersion()));
+        assertThrows(ResponseStatusException.class, () -> auth.resetPassword(link, "Reset-Password!3"));
+    }
+
+    @Test
     void resetReadsTheUserUnderTheLockAndIsSingleUse() {
         String link = jwt.generatePasswordResetToken("u1", 0);
         auth.resetPassword(link, "Reset-Password!3");

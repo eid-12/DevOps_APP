@@ -52,6 +52,9 @@ public interface AuthService {
             String newPassword
     );
 
+    /** Revoke every session token of this account, including the caller's, and any unused password-reset link. */
+    com.cloudbase.dto.AuthDtos.MessageResponse signOutEverywhere(UserEntity user);
+
     /** Persist onboarding dismissed flag. */
     UserAccount dismissOnboarding(UserEntity user);
 

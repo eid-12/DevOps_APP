@@ -27,7 +27,7 @@ class ComposeGeneratorStructureTest {
 
     private static final Set<String> APP_KEYS = Set.of(
             "image", "container_name", "restart", "pull_policy", "command", "labels", "deploy",
-            "environment", "volumes", "security_opt", "networks");
+            "environment", "volumes", "security_opt", "cap_drop", "networks");
 
     private static ComposeGenerator generator(boolean watchtower) {
         PlatformSettingsService settings = mock(PlatformSettingsService.class);

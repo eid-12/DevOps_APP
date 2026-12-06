@@ -16,6 +16,10 @@ services:
           pids: '512'
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+      - MKNOD
+      - AUDIT_WRITE
     networks:
       - project-proj-1
 networks:

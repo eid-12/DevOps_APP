@@ -60,4 +60,24 @@ class ComposeNetworkIsolationTest {
             assertTrue(limits.containsKey("pids"), fixture);
         }
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void tenantContainersCannotForgePacketsOrCreateDevices() {
+        for (String fixture : ComposeFixtures.all().keySet()) {
+            List<String> dropped = (List<String>) tenantService(stack(fixture)).get("cap_drop");
+            assertTrue(dropped != null && dropped.containsAll(List.of("NET_RAW", "MKNOD", "AUDIT_WRITE")), fixture);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theSidecarHoldingTheDockerSocketHasNoCapabilities() {
+        for (String fixture : ComposeFixtures.all().keySet()) {
+            Map<String, Object> wt = (Map<String, Object>) ((Map<String, Object>) stack(fixture).get("services")).get("watchtower");
+            assertEquals(List.of("/var/run/docker.sock:/var/run/docker.sock"), wt.get("volumes"), fixture);
+            assertEquals(List.of("ALL"), wt.get("cap_drop"), fixture);
+            assertEquals(List.of("no-new-privileges:true"), wt.get("security_opt"), fixture);
+        }
+    }
 }

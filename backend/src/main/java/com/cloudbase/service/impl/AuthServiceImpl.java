@@ -492,6 +492,17 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    public MessageResponse signOutEverywhere(UserEntity user) {
+        // Same lock as a password change, so the two cannot interleave and resurrect an older session version.
+        UserEntity managed = userRepository.lockById(user.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+        managed.setSessionVersion(managed.getSessionVersion() + 1);
+        userRepository.save(managed);
+        log.info("User {} signed out of every session", managed.getId());
+        return new MessageResponse("Signed out on every device. Sign in again to continue.");
+    }
+
+    @Override
     public UserAccount dismissOnboarding(UserEntity user) {
         UserEntity managed = userRepository.findById(user.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));

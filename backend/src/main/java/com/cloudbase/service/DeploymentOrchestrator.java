@@ -171,6 +171,17 @@ public class DeploymentOrchestrator {
         }
         mergeSharedVariables(service, extras);
 
+        // The host pulls tenant images itself: re-check the registry address now, since a name's DNS can change
+        // after it was saved (checked on save too).
+        if (service.getSourceType() == ServiceSourceType.DOCKER) {
+            Object image = service.getSourceDetails() == null ? null : service.getSourceDetails().get("imageName");
+            String registryProblem = image == null ? null : ComposeInputValidator.privateRegistryProblem(String.valueOf(image).trim());
+            if (registryProblem != null) {
+                onStackFailure(serviceId, deploymentId, new IllegalStateException(registryProblem));
+                return reloadDeployment(deployment);
+            }
+        }
+
         String compose = composeGenerator.generateCompose(service, ownerId, imageTag);
         deployment.setComposeSnapshot(compose);
         deploymentRepository.save(deployment);

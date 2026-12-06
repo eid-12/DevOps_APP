@@ -1422,11 +1422,21 @@ public class ProjectServiceImpl implements ProjectService {
         return raw == null ? "" : String.valueOf(raw);
     }
 
-    /** Reject image values that could not be written safely into the generated compose YAML. */
+    /**
+     * Reject image values that could not be written safely into the generated compose YAML, images the host would
+     * pull from a private address, and ports no container can listen on.
+     */
     private static void validateImageDetails(Map<String, Object> details) {
         Object image = details.get("imageName");
         if (image != null && !String.valueOf(image).isBlank()) {
-            ComposeInputValidator.requireImage(String.valueOf(image).trim());
+            String reference = ComposeInputValidator.requireImage(String.valueOf(image).trim());
+            String problem = ComposeInputValidator.privateRegistryProblem(reference);
+            if (problem != null) {
+                throw new IllegalArgumentException(problem);
+            }
+        }
+        if (details.get("containerPort") != null) {
+            ComposeInputValidator.requireContainerPort(details.get("containerPort"));
         }
         Object tag = details.get("imageTag");
         if (tag != null && !String.valueOf(tag).isBlank()) {

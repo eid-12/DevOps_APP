@@ -275,6 +275,15 @@ export class AuthService {
     );
   }
 
+  /** Revokes every session token of this account on the server, then clears this browser's session. */
+  signOutEverywhere(): Observable<void> {
+    return this.http.post<{ message: string }>(`${this.apiBase}/auth/sign-out-everywhere`, {}).pipe(
+      tap(() => this.logout()),
+      map(() => void 0),
+      catchError(err => throwError(() => err))
+    );
+  }
+
   changePassword(payload: { currentPassword: string; newPassword: string }): Observable<void> {
     // The server signs out every other session and returns a fresh token for this one.
     return this.http.post<AuthResponse>(`${this.apiBase}/auth/change-password`, payload).pipe(

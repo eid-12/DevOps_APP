@@ -182,6 +182,7 @@ public class ComposeGenerator {
         // Always persist data so a restart / Watchtower recreate keeps files.
         app.put("volumes", List.of(volumePath + ":" + mountPath));
         app.put("security_opt", List.of("no-new-privileges:true"));
+        app.put("cap_drop", TENANT_CAP_DROP);
         app.put("networks", List.of(projectNetworkName(service.getProject().getId())));
         return stack(serviceHostName(service), app, service);
     }
@@ -236,6 +237,7 @@ public class ComposeGenerator {
         }
         db.put("volumes", List.of(volumePath + ":" + dataPath));
         db.put("security_opt", List.of("no-new-privileges:true"));
+        db.put("cap_drop", TENANT_CAP_DROP);
         db.put("deploy", Map.of("resources", Map.of("limits", orderedMap(
                 "memory", service.getQuotaMemoryMb() + "M", "pids", PIDS_LIMIT))));
         // Databases are reached only by apps in the same project.
@@ -289,6 +291,10 @@ public class ComposeGenerator {
                 "DOCKER_API_VERSION", "1.44"
         ));
         wt.put("labels", orderedMap("com.centurylinklabs.watchtower.enable", "false"));
+        // It only talks to the Docker socket, which root opens as the socket's owner: it needs no capability, and
+        // none is left for code that got into the one tenant-stack container holding that socket.
+        wt.put("security_opt", List.of("no-new-privileges:true"));
+        wt.put("cap_drop", List.of("ALL"));
         wt.put("deploy", limits("64M", "0.10"));
         // Docker socket only - no app network required
         return wt;
@@ -310,6 +316,14 @@ public class ComposeGenerator {
 
     static final String WATCHTOWER_IMAGE =
             "nickfedor/watchtower@sha256:d76a95a54ab636968f77cb1780fb597b3e28511b535a86e3af212a290ef4d743";
+
+    /**
+     * Default Docker capabilities no tenant workload needs. NET_RAW forges packets (ARP/DNS spoofing on the project
+     * network) and opens the raw sockets many kernel exploits start from; MKNOD creates device nodes; AUDIT_WRITE
+     * writes to the host's kernel audit log. The rest of the default set stays, so stock images (nginx, postgres,
+     * mysql, redis, mongo) can still switch to their own users and take ownership of their data directories.
+     */
+    static final List<String> TENANT_CAP_DROP = List.of("NET_RAW", "MKNOD", "AUDIT_WRITE");
 
     /** Caps process count so one tenant cannot fork-bomb the shared host. */
     static final String PIDS_LIMIT = "512";

@@ -13,6 +13,7 @@ Admin Hosting shows “configured” hints, not the raw secret, unless I type a 
 - BCrypt passwords
 - JWT session, **2 hours** (`JWT_EXPIRATION_MS`)
 - Password-reset JWT, **30 minutes**, `purpose=password_reset` (rejected as a session)
+- **Sign out everywhere** (Account → Security, `POST /api/auth/sign-out-everywhere`) bumps the account's session version: every session token, including the caller's, any open WebSocket and any unused reset link stop working at once. A password change or reset does the same for the other sessions
 - GitHub OAuth: the SPA checks `state` against the browser that started the flow, then posts the code to `/api/auth/github/exchange` with the user's session. There is no unauthenticated callback on the API
 - Vanity subdomains: platform/infra names and anything containing the platform name (e.g. `cloudbase-login`) are reserved, because tenant apps share `cloudbase.website`
 - Request bodies are size-limited (names 100–120 chars, env values 32 KB, ≤ 200 env/shared variables, terminal command 4 KB)
@@ -58,6 +59,10 @@ Admin Hosting shows “configured” hints, not the raw secret, unless I type a 
 - Start command is argv (no `sh -c`)
 - Volume paths cannot target `/etc`, `/proc`, and similar
 - Tenant containers are not given the Docker socket
+- Tenant apps and databases run with `no-new-privileges`, a 512-process cap and without the `NET_RAW`, `MKNOD` and `AUDIT_WRITE` capabilities: no packet or raw sockets (no ARP/DNS spoofing of the edge or of sibling services on the project network), no device nodes. Ping still works through Docker's unprivileged ICMP sockets. Lab-checked with nginx, Postgres 16, MySQL 8, Redis 7 and Mongo 7
+- Each stack's Watchtower sidecar, the only container in a tenant stack with the Docker socket, runs with every capability dropped and `no-new-privileges`
+- Images are pulled by the host's Docker daemon, so the registry part of an image is checked: Docker Hub, a DNS name under a real top-level domain, or a public IPv4 address. Loopback, private, link-local and CGNAT addresses, single-label names (`portainer:9000/x`), resolver shorthands (`127.1`, `0x7f.1`) and `.local`/`.internal`-style names are refused, and a DNS name must resolve only to public addresses, checked on save and again before every deploy
+- A service's container port must be 1–65535
 - Postgres for CloudBase is not published on the host in production
 
 ## Secrets in git

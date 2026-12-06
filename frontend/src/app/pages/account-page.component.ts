@@ -281,6 +281,18 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
             </button>
           </div>
         </form>
+        <div class="account-signout-all u-mt-14">
+          <p class="muted-hint">Lost a device or signed in on a shared computer? End every session of this account, on all devices including this one.</p>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            appPressable
+            [disabled]="signingOutEverywhere()"
+            (click)="signOutEverywhere()"
+          >
+            {{ signingOutEverywhere() ? 'Signing out…' : 'Sign out everywhere' }}
+          </button>
+        </div>
       </section>
 
       <!-- Usage — @defer until meters enter the viewport -->
@@ -409,6 +421,7 @@ export class AccountPageComponent implements OnInit {
   readonly savingProfile = signal(false);
   readonly savingPassword = signal(false);
   readonly savingNotif = signal(false);
+  readonly signingOutEverywhere = signal(false);
   readonly githubBusy = signal(false);
   readonly githubSwitchOpen = signal(false);
   readonly message = signal('');
@@ -578,6 +591,18 @@ export class AccountPageComponent implements OnInit {
       error: e => {
         this.savingPassword.set(false);
         this.flash(e?.error?.message ?? 'Failed to change password', 'error');
+      }
+    });
+  }
+
+  signOutEverywhere() {
+    if (!confirm('Sign out on every device, including this one? You will need to sign in again.')) return;
+    this.signingOutEverywhere.set(true);
+    this.auth.signOutEverywhere().subscribe({
+      next: () => this.router.navigate(['/auth']),
+      error: e => {
+        this.signingOutEverywhere.set(false);
+        this.flash(e?.error?.message ?? 'Could not sign out other sessions. Try again.', 'error');
       }
     });
   }
