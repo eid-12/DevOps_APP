@@ -56,6 +56,24 @@ class PasswordChangeLockTest {
     }
 
     @Test
+    void wrongCurrentPasswordsLockOutLikeSignIn() {
+        AuthServiceImpl limited = new AuthServiceImpl(users, jwt, encoder, mock(GitHubOAuthClient.class),
+                mock(GitHubOAuthService.class), mock(GitHubOAuthProperties.class), mock(EmailService.class),
+                mock(EmailRateLimiter.class), new LoginRateLimiter(), mock(ResendProperties.class), mock(PlanQuotaService.class));
+        user.setEmail("owner@example.com");
+        for (int i = 0; i < 8; i++) {
+            ResponseStatusException wrong = assertThrows(ResponseStatusException.class,
+                    () -> limited.changePassword(user, "Guess-" + Math.random(), "New-Password!2"));
+            assertEquals(400, wrong.getStatusCode().value());
+        }
+        // Locked now, even for the right password: the guessing stops here.
+        ResponseStatusException locked = assertThrows(ResponseStatusException.class,
+                () -> limited.changePassword(user, "Old-Password!1", "New-Password!2"));
+        assertEquals(429, locked.getStatusCode().value());
+        assertEquals(0, user.getSessionVersion());
+    }
+
+    @Test
     void signOutEverywhereRevokesEveryEarlierTokenAndResetLink() {
         String session = jwt.generateToken("u1", "USER", 0);
         String link = jwt.generatePasswordResetToken("u1", 0);

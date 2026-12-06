@@ -479,9 +479,14 @@ public class AuthServiceImpl implements AuthService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current and new password are required");
         }
         PasswordPolicy.require(newPassword);
+        // Same lockout as sign-in: a stolen session must not become unlimited guesses at the real password
+        // (finding it would let the thief change it and lock the owner out).
+        loginRateLimiter.checkAllowed(managed.getEmail());
         if (!passwordEncoder.matches(currentPassword, managed.getPasswordHash())) {
+            loginRateLimiter.recordFailure(managed.getEmail());
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
         }
+        loginRateLimiter.clearFailures(managed.getEmail());
         managed.setPasswordHash(passwordEncoder.encode(newPassword));
         managed.setSessionVersion(managed.getSessionVersion() + 1);
         UserEntity saved = userRepository.save(managed);
