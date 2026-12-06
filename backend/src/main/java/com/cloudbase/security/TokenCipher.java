@@ -45,6 +45,32 @@ public class TokenCipher {
     }
 
     public String encrypt(String plain) {
+        return encrypt(plain, AAD);
+    }
+
+    /** Plaintext token, the legacy plaintext as stored, or null when it cannot be decrypted (e.g. rotated secret). */
+    public String decrypt(String stored) {
+        String plain = decrypt(stored, AAD);
+        if (plain == null && stored != null) {
+            log.warn("A stored GitHub token could not be decrypted (secret rotated?); it is treated as disconnected");
+        }
+        return plain;
+    }
+
+    /**
+     * Same encryption for another stored secret. The label is bound into the ciphertext (GCM associated data), so a
+     * value sealed for one purpose (say the Portainer key) cannot be copied into another row and be read there.
+     */
+    public String encrypt(String plain, String label) {
+        return encrypt(plain, label.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Plaintext, legacy plaintext as stored, or null when it cannot be decrypted for this label. */
+    public String decrypt(String stored, String label) {
+        return decrypt(stored, label.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String encrypt(String plain, byte[] aad) {
         if (plain == null || plain.isEmpty() || plain.startsWith(PREFIX)) {
             return plain;
         }
@@ -53,7 +79,7 @@ public class TokenCipher {
             RANDOM.nextBytes(iv);
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, iv));
-            c.updateAAD(AAD);
+            c.updateAAD(aad);
             byte[] sealed = c.doFinal(plain.getBytes(StandardCharsets.UTF_8));
             return PREFIX + Base64.getEncoder().encodeToString(ByteBuffer.allocate(iv.length + sealed.length).put(iv).put(sealed).array());
         } catch (GeneralSecurityException e) {
@@ -61,8 +87,7 @@ public class TokenCipher {
         }
     }
 
-    /** Plaintext token, the legacy plaintext as stored, or null when it cannot be decrypted (e.g. rotated secret). */
-    public String decrypt(String stored) {
+    private String decrypt(String stored, byte[] aad) {
         if (stored == null || !stored.startsWith(PREFIX)) {
             return stored;
         }
@@ -70,10 +95,9 @@ public class TokenCipher {
             byte[] all = Base64.getDecoder().decode(stored.substring(PREFIX.length()));
             Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
             c.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, all, 0, 12));
-            c.updateAAD(AAD);
+            c.updateAAD(aad);
             return new String(c.doFinal(all, 12, all.length - 12), StandardCharsets.UTF_8);
         } catch (GeneralSecurityException | IllegalArgumentException e) {
-            log.warn("A stored GitHub token could not be decrypted (secret rotated?); it is treated as disconnected");
             return null;
         }
     }

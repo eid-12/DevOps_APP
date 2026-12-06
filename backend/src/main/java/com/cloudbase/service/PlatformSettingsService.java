@@ -57,13 +57,25 @@ public class PlatformSettingsService {
     public static final String CF_ACCESS_CLIENT_ID = "cloudflare.access.client-id";
     public static final String CF_ACCESS_CLIENT_SECRET = "cloudflare.access.client-secret";
 
+    /**
+     * Settings whose stored DB value is encrypted (AES-GCM via {@link com.cloudbase.security.TokenCipher}, bound to
+     * the key name), so a database dump or backup does not hand out the Portainer key or the other credentials.
+     */
+    static final java.util.Set<String> SECRET_KEYS = java.util.Set.of(
+            PORTAINER_API_KEY, NPM_PASSWORD, GITHUB_CLIENT_SECRET, GITHUB_WEBHOOK_SECRET, DOCKERHUB_TOKEN,
+            CF_ACCESS_CLIENT_SECRET);
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PlatformSettingsService.class);
+
     private final PlatformSettingRepository repository;
+    private final com.cloudbase.security.TokenCipher cipher;
     private final Map<String, String> defaults = new ConcurrentHashMap<>();
     private final Map<String, String> overrides = new ConcurrentHashMap<>();
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     public PlatformSettingsService(
             PlatformSettingRepository repository,
+            com.cloudbase.security.TokenCipher cipher,
             @Value("${portainer.url:http://localhost:9000}") String portainerUrl,
             @Value("${portainer.api-key:}") String portainerApiKey,
             @Value("${portainer.endpoint-id:1}") String portainerEndpointId,
@@ -89,6 +101,7 @@ public class PlatformSettingsService {
             @Value("${cloudflare.access.client-secret:}") String cfAccessClientSecret
     ) {
         this.repository = repository;
+        this.cipher = cipher;
         putDefault(PORTAINER_URL, portainerUrl);
         putDefault(PORTAINER_API_KEY, portainerApiKey);
         putDefault(PORTAINER_ENDPOINT_ID, portainerEndpointId);
@@ -118,10 +131,51 @@ public class PlatformSettingsService {
     void loadOverrides() {
         for (PlatformSettingEntity row : repository.findAll()) {
             if (row.getKey() != null && row.getValue() != null) {
-                overrides.put(row.getKey(), row.getValue());
+                String value = readStored(row.getKey(), row.getValue());
+                if (value == null) {
+                    // Sealed with another JWT_SECRET: fall back to the environment value instead of using garbage.
+                    log.warn("Stored setting {} could not be decrypted (JWT_SECRET rotated?); using its environment value. Re-enter it in Admin > Hosting.", row.getKey());
+                    continue;
+                }
+                overrides.put(row.getKey(), value);
             }
         }
         notifyListeners();
+    }
+
+    private static String label(String key) {
+        return "cloudbase/setting/" + key;
+    }
+
+    /** Plaintext of a stored value; plain legacy values pass through. Null when it cannot be decrypted. */
+    String readStored(String key, String stored) {
+        return SECRET_KEYS.contains(key) ? cipher.decrypt(stored, label(key)) : stored;
+    }
+
+    String toStored(String key, String plain) {
+        return SECRET_KEYS.contains(key) ? cipher.encrypt(plain, label(key)) : plain;
+    }
+
+    /**
+     * Encrypts secrets still stored in plain text (saved before encryption existed). Deliberately not at startup: the
+     * release script rolls back to the previous image when a new one fails its checks, and that image would read an
+     * encrypted Portainer key as the key itself. Half an hour after start the release is long settled.
+     */
+    @org.springframework.scheduling.annotation.Scheduled(
+            initialDelayString = "${cloudbase.settings.encrypt-initial-ms:1800000}", fixedDelayString = "21600000")
+    @Transactional
+    public void encryptStoredSecrets() {
+        int done = 0;
+        for (PlatformSettingEntity row : repository.findAllById(SECRET_KEYS)) {
+            String stored = row.getValue();
+            if (stored == null || stored.isEmpty() || stored.startsWith(com.cloudbase.security.TokenCipher.PREFIX)) continue;
+            row.setValue(toStored(row.getKey(), stored));
+            repository.save(row);
+            done++;
+        }
+        if (done > 0) {
+            log.info("Encrypted {} stored platform secret(s) at rest", done);
+        }
     }
 
     public void addChangeListener(Runnable listener) {
@@ -252,7 +306,7 @@ public class PlatformSettingsService {
             overrides.put(e.getKey(), e.getValue());
             repository.save(PlatformSettingEntity.builder()
                     .key(e.getKey())
-                    .value(e.getValue())
+                    .value(toStored(e.getKey(), e.getValue()))
                     .updatedBy(actorLabel)
                     .build());
         }
