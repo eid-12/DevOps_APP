@@ -95,6 +95,32 @@ class PlatformSecretsAtRestTest {
     }
 
     @Test
+    void movingPortainerElsewhereNeedsTheKeyTypedAgain() {
+        PlatformSettingsService s = service();
+        org.springframework.web.server.ResponseStatusException refused = org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.web.server.ResponseStatusException.class,
+                () -> s.update(null, update(null, "https://attacker.example.net")));
+        assertTrue(refused.getReason().contains("Portainer API key"), refused.getReason());
+        assertEquals("http://portainer:9000", s.get(PlatformSettingsService.PORTAINER_URL));
+        // Saving the form unchanged (same URL, trailing slash or case aside) needs nothing extra.
+        s.update(null, update(null, "HTTP://portainer:9000/"));
+        // With the key re-entered, the move is allowed.
+        s.update(null, update("ptr_new_key", "https://manage.example.com"));
+        assertEquals("https://manage.example.com", s.get(PlatformSettingsService.PORTAINER_URL));
+        assertEquals("ptr_new_key", s.get(PlatformSettingsService.PORTAINER_API_KEY));
+    }
+
+    @Test
+    void movingNpmElsewhereNeedsThePasswordTypedAgain() {
+        PlatformSettingsService s = service();
+        HostingSettingsUpdateRequest moveNpm = new HostingSettingsUpdateRequest(null, null, null, null, "https://evil.example.net",
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> s.update(null, moveNpm));
+        assertEquals("http://npm:81", s.get(PlatformSettingsService.NPM_URL));
+    }
+
+    @Test
     void aRotatedJwtSecretFallsBackToTheEnvironmentValue() {
         TokenCipher old = new TokenCipher("an-older-secret-that-is-long-enough-for-hs512-signing-0123456789abcd");
         row(PlatformSettingsService.DOCKERHUB_TOKEN, old.encrypt("old-hub-token", "cloudbase/setting/" + PlatformSettingsService.DOCKERHUB_TOKEN));

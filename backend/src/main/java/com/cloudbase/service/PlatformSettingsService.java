@@ -298,6 +298,8 @@ public class PlatformSettingsService {
         putIfPresent(next, CF_ACCESS_CLIENT_ID, req.cfAccessClientId());
         putSecretIfPresent(next, CF_ACCESS_CLIENT_SECRET, req.cfAccessClientSecret());
 
+        requireCredentialsFollowDestination(next);
+
         String actorLabel = actor != null ? actor.getEmail() : "admin";
         if (next.isEmpty()) {
             return view();
@@ -313,6 +315,39 @@ public class PlatformSettingsService {
 
         notifyListeners();
         return view();
+    }
+
+    /**
+     * The API sends the Portainer key (and NPM login, and the Cloudflare Access secret) to whatever URL is configured.
+     * Pointing a URL elsewhere therefore needs those credentials typed again in the same save: someone holding only a
+     * hijacked admin session cannot redirect secrets they do not know to a server of their own.
+     */
+    private void requireCredentialsFollowDestination(Map<String, String> next) {
+        boolean portainerMoved = moved(next, PORTAINER_URL);
+        boolean npmMoved = moved(next, NPM_URL);
+        if (portainerMoved && configured(PORTAINER_API_KEY) && !next.containsKey(PORTAINER_API_KEY)) {
+            throw credentialsRequired("Re-enter the Portainer API key when you change the Portainer URL.");
+        }
+        if (npmMoved && configured(NPM_PASSWORD) && !next.containsKey(NPM_PASSWORD)) {
+            throw credentialsRequired("Re-enter the NPM password when you change the NPM URL.");
+        }
+        if ((portainerMoved || npmMoved) && configured(CF_ACCESS_CLIENT_SECRET) && !next.containsKey(CF_ACCESS_CLIENT_SECRET)) {
+            throw credentialsRequired("Re-enter the Cloudflare Access client secret when you change the Portainer or NPM URL.");
+        }
+    }
+
+    private boolean moved(Map<String, String> next, String urlKey) {
+        String to = next.get(urlKey);
+        return to != null && !normalizeUrl(to).equals(normalizeUrl(get(urlKey)));
+    }
+
+    private static String normalizeUrl(String url) {
+        String u = url == null ? "" : url.trim().toLowerCase(java.util.Locale.ROOT);
+        return u.endsWith("/") ? u.substring(0, u.length() - 1) : u;
+    }
+
+    private static org.springframework.web.server.ResponseStatusException credentialsRequired(String message) {
+        return new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, message);
     }
 
     private void putDefault(String key, String value) {
