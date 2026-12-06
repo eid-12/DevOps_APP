@@ -32,9 +32,15 @@ public class SecurityConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             // TLS ends at Cloudflare/NPM, so the API sees plain HTTP and Spring would skip HSTS. The API is only
             // published over HTTPS; browsers ignore the header on plain-HTTP local runs.
-            .headers(h -> h.httpStrictTransportSecurity(hsts -> hsts
-                .requestMatcher(AnyRequestMatcher.INSTANCE)
-                .maxAgeInSeconds(31536000)))
+            .headers(h -> h
+                .httpStrictTransportSecurity(hsts -> hsts
+                    .requestMatcher(AnyRequestMatcher.INSTANCE)
+                    .maxAgeInSeconds(31536000))
+                // The API returns data, never pages: if a response were ever rendered (an error echoing input, a
+                // mistyped content type), nothing in it may run, load or be framed.
+                .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'; base-uri 'none'"))
+                .referrerPolicy(r -> r.policy(
+                    org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
                 .requestMatchers("/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
