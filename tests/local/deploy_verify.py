@@ -11,6 +11,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+import zlib
 from lab import request, state, connect_github, PASSWORD, ADMIN
 
 results = []
@@ -158,7 +159,8 @@ if gh[0] == 201:
 
     def hook(action, sha, conclusion):
         raw = json.dumps({'action': action, 'repository': {'html_url': 'https://github.com/local-qa/deploy-app', 'full_name': 'local-qa/deploy-app'},
-                          'workflow_run': {'name': 'CloudBase Deploy', 'head_branch': 'main', 'head_sha': sha, 'conclusion': conclusion, 'html_url': 'https://github.com/x'}}).encode()
+                          'workflow_run': {'name': 'CloudBase Deploy', 'head_branch': 'main', 'head_sha': sha, 'conclusion': conclusion, 'html_url': 'https://github.com/x',
+                                           'id': zlib.crc32(sha.encode()), 'run_attempt': 1, 'updated_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}}).encode()
         req = urllib.request.Request(s['api'] + '/api/webhooks/github', data=raw, method='POST', headers={'Content-Type': 'application/json',
                                      'X-GitHub-Event': 'workflow_run', 'X-Hub-Signature-256': 'sha256=' + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()})
         try:

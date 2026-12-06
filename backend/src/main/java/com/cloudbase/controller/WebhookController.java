@@ -47,19 +47,22 @@ public class WebhookController {
     private final DeploymentOrchestrator orchestrator;
     private final ObjectMapper objectMapper;
     private final PlatformSettingsService platformSettings;
+    private final com.cloudbase.security.WebhookReplayGuard replayGuard;
 
     public WebhookController(
             ServiceRepository serviceRepository,
             ProjectService projectService,
             DeploymentOrchestrator orchestrator,
             ObjectMapper objectMapper,
-            PlatformSettingsService platformSettings
+            PlatformSettingsService platformSettings,
+            com.cloudbase.security.WebhookReplayGuard replayGuard
     ) {
         this.serviceRepository = serviceRepository;
         this.projectService = projectService;
         this.orchestrator = orchestrator;
         this.objectMapper = objectMapper;
         this.platformSettings = platformSettings;
+        this.replayGuard = replayGuard;
     }
 
     private String webhookSecret() {
@@ -101,6 +104,11 @@ public class WebhookController {
         String workflowName = String.valueOf(run.get("name"));
         if (!WORKFLOW_NAME.equalsIgnoreCase(workflowName)) {
             return ResponseEntity.ok(Map.of("ignored", true, "reason", "workflow=" + workflowName));
+        }
+        String replay = replayGuard.reject(run, action);
+        if (replay != null) {
+            log.warn("Ignored workflow_run delivery: {} (run {}, action {})", replay, run.get("id"), action);
+            return ResponseEntity.ok(Map.of("ignored", true, "reason", replay));
         }
 
         String repoUrl = extractRepoUrl(payload);

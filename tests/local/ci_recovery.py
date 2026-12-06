@@ -16,6 +16,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+import zlib
 from lab import request, state, connect_github, PASSWORD, ADMIN
 
 results = []
@@ -60,6 +61,7 @@ def create(repo):
 def hook(repo, sha):
     raw = json.dumps({'action': 'completed', 'repository': {'html_url': 'https://github.com/' + repo, 'full_name': repo},
                       'workflow_run': {'name': 'CloudBase Deploy', 'head_branch': 'main', 'head_sha': sha,
+                                       'id': zlib.crc32(sha.encode()), 'run_attempt': 1, 'updated_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
                                        'conclusion': 'success', 'html_url': 'https://github.com/x'}}).encode()
     req = urllib.request.Request(s['api'] + '/api/webhooks/github', data=raw, method='POST', headers={'Content-Type': 'application/json',
                                  'X-GitHub-Event': 'workflow_run', 'X-Hub-Signature-256': 'sha256=' + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()})
