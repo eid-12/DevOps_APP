@@ -1,0 +1,16 @@
+# CloudBase
+
+> CloudBase is a self-hosted platform for deploying applications and managing private services.
+
+Base URL: https://www.cloudbase.website/
+
+Public pages describe the platform. Deployment, account and administration operations require authentication and appropriate permissions.
+
+## Public pages
+
+- [CloudBase](https://www.cloudbase.website/): English platform overview.
+- [Arabic overview](https://www.cloudbase.website/ar/): Arabic platform overview.
+
+## Source and documentation
+
+- [Project README](https://raw.githubusercontent.com/eid-12/DevOps_APP/master/README.md): Architecture and setup documentation.
