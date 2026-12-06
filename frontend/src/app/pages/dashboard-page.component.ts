@@ -1,4 +1,7 @@
-import { Component, HostListener, OnInit, inject, signal, ElementRef, viewChild } from '@angular/core';
+import { Component, DestroyRef, HostListener, OnInit, inject, signal, ElementRef, viewChild } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { RealtimeService, ServiceStatusEvent } from '../core/realtime.service';
+import { ServiceStatus } from '../core/models';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink, ActivatedRoute } from '@angular/router';
@@ -597,6 +600,31 @@ export class DashboardPageComponent implements OnInit {
   private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
 
   readonly projects = signal<Project[]>([]);
+  private readonly realtime = inject(RealtimeService);
+  private readonly liveProjects = new Map<string, Subscription>();
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.liveProjects.forEach(s => s.unsubscribe()));
+  }
+
+  /** Service statuses on every card change live (deploys, git pushes, crashes) without a refresh. */
+  private syncLive(projects: Project[]) {
+    const ids = new Set(projects.map(p => p.id));
+    for (const [id, sub] of this.liveProjects) {
+      if (!ids.has(id)) {
+        sub.unsubscribe();
+        this.liveProjects.delete(id);
+      }
+    }
+    for (const id of ids) {
+      if (this.liveProjects.has(id)) continue;
+      this.liveProjects.set(id, this.realtime.watch<ServiceStatusEvent>(`/topic/services/${id}`).subscribe(e =>
+        this.projects.update(list => list.map(p => p.id !== id ? p : {
+          ...p,
+          services: p.services.map(s => s.id === e.serviceId ? { ...s, status: e.status as ServiceStatus } : s)
+        }))));
+    }
+  }
   readonly usage = signal<UsageSummary | null>(null);
   readonly plan = signal<PlanInfo | null>(null);
   readonly message = signal('');
@@ -675,6 +703,7 @@ export class DashboardPageComponent implements OnInit {
     this.projectService.list().subscribe({
       next: projects => {
         this.projects.set(projects);
+        this.syncLive(projects);
         this.loading.set(false);
         if (this.onboardingComplete() && !this.auth.user()?.onboardingDismissed) {
           this.dismissOnboarding();

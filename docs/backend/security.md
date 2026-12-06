@@ -52,7 +52,7 @@ Admin Hosting shows “configured” hints, not the raw secret, unless I type a 
 - Missing, invalid or expired JWT, or a suspended/deleted user → **401** JSON (`{timestamp,status,error,message}`). The SPA logs out on 401 only, so this must never be 403.
 - `/api/admin/**` needs `ROLE_ADMIN`; a signed-in non-admin gets **403** JSON
 - `/api/webhooks/**` is permit-all at Spring Security **but** the handler rejects bad HMAC
-- `/ws` needs a session JWT; topics are limited to services that user can access
+- `/ws` needs a session JWT; topics are limited to the user's own projects (`/topic/services/{projectId}`) and services (`/topic/deployments|logs/{serviceId}`), admins see all; every delivered event is re-checked, so suspension, sign-out-everywhere or a password change cut an open socket
 - `/api/public/**` cached + rate-limited
 - CORS and the `/ws` handshake accept only `CLOUDBASE_CORS_ALLOWED_ORIGINS` (exact origins; wildcards refused at startup). Live: `https://www.cloudbase.website,https://cloudbase.website`
 - One password rule (8+ with upper, lower, digit, special) on register, reset and change. Emails are matched case-insensitively; new ones are stored lowercase

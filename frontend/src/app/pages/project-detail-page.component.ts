@@ -1,4 +1,7 @@
-import { Component, HostListener, inject, signal, OnInit } from '@angular/core';
+import { Component, DestroyRef, HostListener, inject, signal, OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RealtimeService, ServiceStatusEvent } from '../core/realtime.service';
+import { ServiceStatus } from '../core/models';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -647,6 +650,8 @@ export class ProjectDetailPageComponent implements OnInit {
   private readonly projectService = inject(ProjectService);
   readonly auth = inject(AuthService);
   private readonly githubOAuth = inject(GitHubOAuthService);
+  private readonly realtime = inject(RealtimeService);
+  private readonly destroyRef = inject(DestroyRef);
 
   project = signal<Project | null>(null);
   loading = signal(true);
@@ -713,6 +718,13 @@ export class ProjectDetailPageComponent implements OnInit {
       },
       error: e => { this.error.set(friendlyApiMessage(e, 'Failed to load project')); this.loading.set(false); }
     });
+    // Service statuses change live (deploys, git pushes, stops) without a refresh.
+    this.realtime.watch<ServiceStatusEvent>(`/topic/services/${id}`)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(e => this.project.update(p => !p ? p : {
+        ...p,
+        services: p.services.map(s => s.id === e.serviceId ? { ...s, status: e.status as ServiceStatus } : s)
+      }));
   }
 
   openVariablesTab() {

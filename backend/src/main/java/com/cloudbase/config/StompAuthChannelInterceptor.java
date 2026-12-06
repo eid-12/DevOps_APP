@@ -32,22 +32,26 @@ import java.util.regex.Pattern;
 @Component
 public class StompAuthChannelInterceptor implements ChannelInterceptor {
 
-    private static final Pattern TOPIC = Pattern.compile("^/topic/(deployments|logs)/([A-Za-z0-9_-]+)$");
+    /** deployments/logs are per service; services carries the status of every service in one project. */
+    private static final Pattern TOPIC = Pattern.compile("^/topic/(deployments|logs|services)/([A-Za-z0-9_-]+)$");
 
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final ServiceRepository serviceRepository;
+    private final com.cloudbase.repository.ProjectRepository projectRepository;
     /** Session id -> authentication from CONNECT; the broker's outbound messages carry only the session id. */
     private final java.util.Map<String, UsernamePasswordAuthenticationToken> sessions = new java.util.concurrent.ConcurrentHashMap<>();
 
     public StompAuthChannelInterceptor(
             JwtService jwtService,
             UserRepository userRepository,
-            ServiceRepository serviceRepository
+            ServiceRepository serviceRepository,
+            com.cloudbase.repository.ProjectRepository projectRepository
     ) {
         this.jwtService = jwtService;
         this.userRepository = userRepository;
         this.serviceRepository = serviceRepository;
+        this.projectRepository = projectRepository;
     }
 
     @Override
@@ -144,15 +148,21 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         if (!match.matches()) {
             throw new IllegalArgumentException("Invalid subscription");
         }
-        String serviceId = match.group(2);
-        ServiceEntity service = serviceRepository.findByIdWithProject(serviceId).orElse(null);
-        if (service == null || service.getProject() == null) {
+        String id = match.group(2);
+        String ownerId;
+        if ("services".equals(match.group(1))) {
+            ownerId = projectRepository.findById(id).map(com.cloudbase.entity.ProjectEntity::getOwnerId).orElse(null);
+        } else {
+            ServiceEntity service = serviceRepository.findByIdWithProject(id).orElse(null);
+            ownerId = service == null || service.getProject() == null ? null : service.getProject().getOwnerId();
+        }
+        if (ownerId == null) {
             throw new IllegalArgumentException("Invalid subscription");
         }
         if (user.getRole() == UserRole.ADMIN) {
             return;
         }
-        if (!user.getId().equals(service.getProject().getOwnerId())) {
+        if (!user.getId().equals(ownerId)) {
             throw new IllegalArgumentException("Invalid subscription");
         }
     }
@@ -174,6 +184,11 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             error.setMessage("Session is no longer authorized");
             return org.springframework.messaging.support.MessageBuilder.createMessage(new byte[0], error.getMessageHeaders());
         }
+    }
+
+    /** The authentication a session got at CONNECT (tests). */
+    Principal sessionUser(String sessionId) {
+        return sessions.get(sessionId);
     }
 
     /** Sessions currently holding a CONNECT authentication (for leak checks). */

@@ -32,7 +32,8 @@ class StompOutboundGuardTest {
     private final JwtService jwt = mock(JwtService.class);
     private final UserRepository users = mock(UserRepository.class);
     private final ServiceRepository services = mock(ServiceRepository.class);
-    private final StompAuthChannelInterceptor interceptor = new StompAuthChannelInterceptor(jwt, users, services);
+    private final com.cloudbase.repository.ProjectRepository projects = mock(com.cloudbase.repository.ProjectRepository.class);
+    private final StompAuthChannelInterceptor interceptor = new StompAuthChannelInterceptor(jwt, users, services, projects);
     private final UserEntity owner = new UserEntity();
 
     StompOutboundGuardTest() {
@@ -50,6 +51,8 @@ class StompOutboundGuardTest {
         when(jwt.isCurrentSession(claims, 0)).thenReturn(true);
         when(services.findByIdWithProject("s1")).thenReturn(Optional.of(ServiceEntity.builder().id("s1")
                 .project(ProjectEntity.builder().id("p").ownerId("u1").name("p").build()).build()));
+        when(projects.findById("p")).thenReturn(Optional.of(ProjectEntity.builder().id("p").ownerId("u1").name("p").build()));
+        when(projects.findById("other")).thenReturn(Optional.of(ProjectEntity.builder().id("other").ownerId("u2").name("o").build()));
     }
 
     private void stomp(StompCommand command) {
@@ -99,5 +102,38 @@ class StompOutboundGuardTest {
         stomp(StompCommand.CONNECT);
         owner.setSessionVersion(1); // what a password change or reset does
         assertEquals(StompCommand.ERROR, StompHeaderAccessor.wrap(interceptor.guardOutbound(brokerDelivery())).getCommand());
+    }
+
+    private static Message<?> delivery(String destination) {
+        SimpMessageHeaderAccessor a = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+        a.setSessionId("sess-1");
+        a.setSubscriptionId("sub-1");
+        a.setDestination(destination);
+        return MessageBuilder.createMessage(new byte[0], a.getMessageHeaders());
+    }
+
+    @Test
+    void projectStatusReachesItsOwnerOnly() {
+        stomp(StompCommand.CONNECT);
+        Message<?> own = delivery("/topic/services/p");
+        assertSame(own, interceptor.guardOutbound(own));
+        assertEquals(StompCommand.ERROR, StompHeaderAccessor.wrap(interceptor.guardOutbound(delivery("/topic/services/other"))).getCommand());
+    }
+
+    @Test
+    void subscribingToSomeoneElsesProjectIsRefused() {
+        stomp(StompCommand.CONNECT);
+        StompHeaderAccessor a = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        a.setSessionId("sess-1");
+        a.setDestination("/topic/services/other");
+        a.setUser(interceptor.sessionUser("sess-1"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> interceptor.preSend(
+                MessageBuilder.createMessage(new byte[0], a.getMessageHeaders()), mock(MessageChannel.class)));
+        StompHeaderAccessor b = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        b.setSessionId("sess-1");
+        b.setDestination("/topic/services/missing");
+        b.setUser(interceptor.sessionUser("sess-1"));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> interceptor.preSend(
+                MessageBuilder.createMessage(new byte[0], b.getMessageHeaders()), mock(MessageChannel.class)));
     }
 }

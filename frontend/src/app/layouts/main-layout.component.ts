@@ -4,6 +4,7 @@ import { PublicLocaleService } from '../core/public-locale.service';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { AuthService } from '../core/auth.service';
+import { DeployNotifierService } from '../core/deploy-notifier.service';
 import { IconComponent } from '../shared/icon.component';
 import { NotificationBellComponent } from '../shared/notification-bell.component';
 import { HasRoleDirective } from '../shared/directives/has-role.directive';
@@ -126,6 +127,8 @@ export class MainLayoutComponent {
     this.router.events
       .pipe(filter((event) => event instanceof NavigationEnd))
       .subscribe(() => this.closeMenu());
+    // Site-wide "is live" / "deploy failed" notices for the signed-in user.
+    inject(DeployNotifierService).start();
   }
 
   /** Up to two initials for the account button, e.g. "Eid Rawaf" -> "ER". */

@@ -1,6 +1,7 @@
 import {
   AfterViewChecked,
   Component,
+  DestroyRef,
   ElementRef,
   OnDestroy,
   OnInit,
@@ -12,16 +13,20 @@ import {
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize } from 'rxjs';
+import { debounceTime, finalize } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DeploymentEvent, RealtimeService, ServiceStatusEvent } from '../core/realtime.service';
 import { AuthService } from '../core/auth.service';
 import { friendlyApiMessage } from '../core/friendly-error';
 import { ProjectService } from '../core/project.service';
 import {
   DatabaseType,
   Deployment,
+  DeploymentStatus,
   EnvironmentVariable,
   Project,
   Service,
+  ServiceStatus,
   ServiceLogLine,
   ServiceRuntime,
   ServiceSourceType,
@@ -1191,6 +1196,8 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
   readonly project = signal<Project | null>(null);
   readonly service = signal<Service | null>(null);
   readonly deployments = signal<Deployment[]>([]);
+  readonly realtime = inject(RealtimeService);
+  private readonly destroyRef = inject(DestroyRef);
   readonly logs = signal<ServiceLogLine[]>([]);
   readonly termLines = signal<TerminalLine[]>([]);
   readonly loading = signal(true);
@@ -1299,6 +1306,65 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
     this.auth.getPlan().subscribe({ next: p => this.plan.set(p) });
     this.load();
     if (this.tab() === 'metrics') this.startMetricsPoll();
+    this.watchLive();
+  }
+
+  /**
+   * Live updates: a deploy started anywhere (this page, a git push, a rollback) shows up and progresses here without
+   * a refresh, like on the big hosting providers. Polling stays as the fallback while the connection is down.
+   */
+  private watchLive() {
+    this.realtime.watch<DeploymentEvent>(`/topic/deployments/${this.serviceId}`)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(e => this.onDeploymentEvent(e));
+    this.realtime.watch<ServiceStatusEvent>(`/topic/services/${this.projectId}`)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(e => {
+        if (e.serviceId !== this.serviceId) return;
+        this.service.update(s => (s ? { ...s, status: e.status as ServiceStatus } : s));
+      });
+    // Build/deploy log lines arrive one by one; refresh the merged view at most about once a second.
+    this.realtime.watch<unknown>(`/topic/logs/${this.serviceId}`)
+      .pipe(debounceTime(800), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.refreshLogs());
+  }
+
+  private onDeploymentEvent(e: DeploymentEvent) {
+    const known = this.deployments().some(d => d.id === e.deploymentId);
+    if (!known) {
+      this.loadDeployments(); // a new deployment, e.g. from a git push
+    } else {
+      this.deployments.update(list => list.map(d => d.id !== e.deploymentId ? d : {
+        ...d,
+        status: e.status as DeploymentStatus,
+        stage: e.stage ?? d.stage,
+        errorMessage: e.errorMessage ?? d.errorMessage,
+        finishedAt: e.finishedAt ?? d.finishedAt
+      }));
+    }
+    if (e.status === 'SUCCESS' || e.status === 'FAILED' || e.status === 'CANCELLED') {
+      // Final state: fetch the full record (logs, live status, URL) once.
+      this.projectService.getService(this.projectId, this.serviceId).subscribe({
+        next: ({ service }) => this.applyService(service),
+        error: () => { /* the fallback poll or a refresh will catch up */ }
+      });
+      if (known) this.loadDeployments();
+      this.refreshLogs();
+      if (this.deployPollTimers.length) {
+        // This page started the deploy and is waiting on it: report the outcome now.
+        this.clearDeployPolls();
+        this.busy.set(false);
+        if (e.status === 'SUCCESS') {
+          this.message.set('Deploy succeeded');
+          this.messageTone.set('ok');
+        } else {
+          this.message.set(e.status === 'CANCELLED' ? 'Deploy cancelled'
+            : 'Deploy failed — ' + (e.errorMessage || 'see Logs for the stage that failed'));
+          this.messageTone.set('error');
+          if (e.status === 'FAILED') this.setTab('logs');
+        }
+      }
+    }
   }
 
   ngOnDestroy() {
@@ -2471,7 +2537,8 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
             this.busy.set(false);
             return;
           }
-          const t = setTimeout(tick, 2000);
+          // With the live connection up, progress is pushed; poll only as a slow safety net.
+          const t = setTimeout(tick, this.realtime.connected() ? 10000 : 2000);
           this.deployPollTimers.push(t);
         },
         error: () => {
