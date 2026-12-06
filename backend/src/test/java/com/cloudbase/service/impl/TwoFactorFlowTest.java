@@ -50,7 +50,8 @@ class TwoFactorFlowTest {
     private final AuthServiceImpl auth = new AuthServiceImpl(users, jwt, encoder, mock(GitHubOAuthClient.class),
             mock(GitHubOAuthService.class), mock(GitHubOAuthProperties.class), mock(EmailService.class),
             mock(EmailRateLimiter.class), new LoginRateLimiter(), mock(ResendProperties.class), mock(PlanQuotaService.class));
-    private final TwoFactorAuthService twoFactor = new TwoFactorAuthService(users, jwt, totp, encoder, new LoginRateLimiter(), mock(AuditService.class));
+    private final com.cloudbase.security.SecurityAlerts alerts = mock(com.cloudbase.security.SecurityAlerts.class);
+    private final TwoFactorAuthService twoFactor = new TwoFactorAuthService(users, jwt, totp, encoder, new LoginRateLimiter(), mock(AuditService.class), alerts);
     private final UserEntity user = new UserEntity();
 
     TwoFactorFlowTest() {
@@ -89,6 +90,19 @@ class TwoFactorFlowTest {
         TwoFactorSetupResponse setup = twoFactor.setup(user);
         assertFalse(user.isTotpEnabled(), "not active before a code confirms it");
         return twoFactor.enable(user, appCode(setup.secret(), -1));
+    }
+
+    @Test
+    void everySensitiveChangeAlertsTheOwner() throws Exception {
+        TwoFactorEnabledResponse on = enrol();
+        org.mockito.Mockito.verify(alerts).send(user, com.cloudbase.security.SecurityAlerts.Event.TWO_FACTOR_ON);
+        AuthResponse first = auth.login(new LoginRequest("owner@example.com", "Owner-Pass!1"));
+        twoFactor.completeSignIn(first.twoFactorToken(), on.recoveryCodes().get(0));
+        org.mockito.Mockito.verify(alerts).send(org.mockito.ArgumentMatchers.eq(user),
+                org.mockito.ArgumentMatchers.eq(com.cloudbase.security.SecurityAlerts.Event.RECOVERY_CODE_USED),
+                org.mockito.ArgumentMatchers.contains("9 recovery codes"));
+        twoFactor.disable(user, "Owner-Pass!1", on.recoveryCodes().get(1));
+        org.mockito.Mockito.verify(alerts).send(user, com.cloudbase.security.SecurityAlerts.Event.TWO_FACTOR_OFF);
     }
 
     @Test

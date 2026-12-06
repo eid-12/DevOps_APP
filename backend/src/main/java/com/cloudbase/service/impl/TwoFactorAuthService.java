@@ -42,9 +42,11 @@ public class TwoFactorAuthService {
     private final PasswordEncoder passwords;
     private final LoginRateLimiter limiter;
     private final AuditService audit;
+    private final com.cloudbase.security.SecurityAlerts alerts;
 
     public TwoFactorAuthService(UserRepository users, JwtService jwt, TwoFactorService totp, PasswordEncoder passwords,
-                                LoginRateLimiter limiter, AuditService audit) {
+                                LoginRateLimiter limiter, AuditService audit, com.cloudbase.security.SecurityAlerts alerts) {
+        this.alerts = alerts;
         this.users = users;
         this.jwt = jwt;
         this.totp = totp;
@@ -82,6 +84,7 @@ public class TwoFactorAuthService {
             int left = countRecoveryCodes(user);
             message = "Signed in with a recovery code. " + left + " left" + (left <= 2 ? ": set up two-step sign-in again soon." : ".");
             log.info("User {} signed in with a recovery code ({} left)", user.getId(), left);
+            alerts.send(user, com.cloudbase.security.SecurityAlerts.Event.RECOVERY_CODE_USED, left + " recovery codes are left.");
         }
         return session(user, message);
     }
@@ -122,6 +125,7 @@ public class TwoFactorAuthService {
         user.setSessionVersion(user.getSessionVersion() + 1); // anyone else signed in must now pass the code too
         users.save(user);
         log.info("User {} turned on two-step sign-in", user.getId());
+        alerts.send(user, com.cloudbase.security.SecurityAlerts.Event.TWO_FACTOR_ON);
         return new TwoFactorEnabledResponse(recoveryCodes,
                 session(user, "Two-step sign-in is on. Other sessions were signed out."));
     }
@@ -142,6 +146,7 @@ public class TwoFactorAuthService {
         clear(user);
         users.save(user);
         log.info("User {} turned off two-step sign-in", user.getId());
+        alerts.send(user, com.cloudbase.security.SecurityAlerts.Event.TWO_FACTOR_OFF);
         return AuthServiceImpl.toModel(user);
     }
 
@@ -160,6 +165,7 @@ public class TwoFactorAuthService {
         users.save(user);
         audit.record(admin, AuditAction.TWO_FACTOR_RESET, user.getName(),
                 "Two-step sign-in turned off for " + user.getEmail() + "; sessions ended");
+        alerts.send(user, com.cloudbase.security.SecurityAlerts.Event.TWO_FACTOR_RESET);
         return AuthServiceImpl.toModel(user);
     }
 

@@ -122,6 +122,27 @@ public class ResendEmailService implements EmailService {
     }
 
     @Override
+    public void sendSecurityAlert(String toEmail, String name, String what, String detail, String fromIp) {
+        String when = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'UTC'", java.util.Locale.ENGLISH)
+                .withZone(java.time.ZoneOffset.UTC).format(java.time.Instant.now());
+        String origin = fromIp == null || fromIp.isBlank() || "unknown".equals(fromIp) ? "" : " from IP address " + escape(fromIp);
+        String body = """
+                <p style="margin:0 0 12px;font-size:16px;color:#0f172a">Hi %s,</p>
+                <p style="margin:0 0 8px;font-size:15px;color:#334155;line-height:1.6"><strong>%s</strong></p>
+                <p style="margin:0 0 16px;font-size:15px;color:#334155;line-height:1.6">%s</p>
+                <p style="margin:0 0 24px;font-size:13px;color:#64748b;line-height:1.5">%s%s.</p>
+                <p style="margin:0 0 16px;font-size:15px;color:#334155;line-height:1.6">
+                  <strong>If this was you</strong>, there is nothing to do.<br>
+                  <strong>If it wasn't</strong>, reset your password now, then turn on two-step sign-in and sign out everywhere
+                  from your account's Security settings.
+                </p>
+                %s
+                """.formatted(escape(name), escape(what), escape(detail), when, origin,
+                cta(properties.appBaseUrl() + "/auth?mode=forgot", "Reset my password"));
+        send(toEmail, "CloudBase security alert: " + what, wrap("Security", what, body));
+    }
+
+    @Override
     public void sendAccountAlreadyExists(String toEmail, String name) {
         String body = """
                 <p style="margin:0 0 12px;font-size:16px;color:#0f172a">Hi %s,</p>
@@ -220,6 +241,10 @@ public class ResendEmailService implements EmailService {
 
         notifyAdminNewRegistration("Eid Rawaf", target);
         sent.add("admin-new-registration");
+
+        sendSecurityAlert(target, "Eid", "Two-step sign-in was turned off",
+                "Signing in to your CloudBase account no longer asks for a code from your authenticator app.", "203.0.113.7");
+        sent.add("security-alert");
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("to", target);

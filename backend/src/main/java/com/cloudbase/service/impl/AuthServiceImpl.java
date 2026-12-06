@@ -82,6 +82,18 @@ public class AuthServiceImpl implements AuthService {
         this.planQuotaService = planQuotaService;
     }
 
+    private com.cloudbase.security.SecurityAlerts securityAlerts;
+
+    /** Optional so unit tests can build this service without email; always present in the application. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSecurityAlerts(com.cloudbase.security.SecurityAlerts securityAlerts) {
+        this.securityAlerts = securityAlerts;
+    }
+
+    private void alert(UserEntity user, com.cloudbase.security.SecurityAlerts.Event event) {
+        if (securityAlerts != null) securityAlerts.send(user, event);
+    }
+
     @Override
     public AuthResponse login(LoginRequest request) {
         // Throttle before any password work so a locked attacker cannot keep guessing.
@@ -343,6 +355,7 @@ public class AuthServiceImpl implements AuthService {
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setSessionVersion(user.getSessionVersion() + 1); // signs out every existing session
         userRepository.save(user);
+        alert(user, com.cloudbase.security.SecurityAlerts.Event.PASSWORD_RESET);
         return new MessageResponse("Password updated. You can sign in now.");
     }
 
@@ -496,6 +509,7 @@ public class AuthServiceImpl implements AuthService {
         managed.setPasswordHash(passwordEncoder.encode(newPassword));
         managed.setSessionVersion(managed.getSessionVersion() + 1);
         UserEntity saved = userRepository.save(managed);
+        alert(saved, com.cloudbase.security.SecurityAlerts.Event.PASSWORD_CHANGED);
         // Every earlier session token is now invalid; hand this browser a fresh one so it stays signed in.
         String token = jwtService.generateToken(saved.getId(), saved.getRole().name(), saved.getSessionVersion());
         return new AuthResponse(token, toModel(saved), "Password changed. Other sessions were signed out.",
@@ -510,6 +524,7 @@ public class AuthServiceImpl implements AuthService {
         managed.setSessionVersion(managed.getSessionVersion() + 1);
         userRepository.save(managed);
         log.info("User {} signed out of every session", managed.getId());
+        alert(managed, com.cloudbase.security.SecurityAlerts.Event.SIGNED_OUT_EVERYWHERE);
         return new MessageResponse("Signed out on every device. Sign in again to continue.");
     }
 

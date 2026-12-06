@@ -20,6 +20,12 @@ public interface EmailService {
     /** Optional deploy outcome mail (honours user notification prefs in the caller). */
     void sendDeployResult(String toEmail, String name, String serviceName, boolean success, String detail, String relativePath);
 
+    /**
+     * A sensitive change on the account (password, two-step sign-in, recovery code, sign-out everywhere), so its owner
+     * notices one they did not make. {@code fromIp} may be null.
+     */
+    void sendSecurityAlert(String toEmail, String name, String what, String detail, String fromIp);
+
     /** 6-digit code to prove the user owns the inbox. */
     void sendEmailVerificationCode(String toEmail, String name, String code);
 
