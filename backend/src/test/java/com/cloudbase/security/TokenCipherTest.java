@@ -34,8 +34,15 @@ class TokenCipherTest {
     void aRotatedSecretOrTamperingReadsAsDisconnected() {
         String stored = cipher.encrypt("gho_secret");
         assertNull(new TokenCipher(SECRET + "-rotated").decrypt(stored));
-        String tampered = stored.substring(0, stored.length() - 2) + (stored.endsWith("A") ? "B" : "A") + "=";
-        assertNull(cipher.decrypt(tampered));
+        // Flip one bit of the sealed bytes (always a real change; editing a Base64 character could leave it unchanged
+        // about one run in sixteen, which made this test flaky).
+        byte[] raw = java.util.Base64.getDecoder().decode(stored.substring(TokenCipher.PREFIX.length()));
+        for (int i = 0; i < raw.length; i++) {
+            byte[] copy = raw.clone();
+            copy[i] ^= 0x01;
+            String tampered = TokenCipher.PREFIX + java.util.Base64.getEncoder().encodeToString(copy);
+            assertNull(cipher.decrypt(tampered), "byte " + i);
+        }
     }
 
     @Test

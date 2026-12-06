@@ -89,7 +89,7 @@ class TwoFactorFlowTest {
     private TwoFactorEnabledResponse enrol() throws Exception {
         TwoFactorSetupResponse setup = twoFactor.setup(user);
         assertFalse(user.isTotpEnabled(), "not active before a code confirms it");
-        return twoFactor.enable(user, "Owner-Pass!1", appCode(setup.secret(), -1));
+        return twoFactor.enable(user, "Owner-Pass!1", appCode(setup.secret(), 0)); // current window: still valid if the clock ticks over
     }
 
     @Test
@@ -152,11 +152,18 @@ class TwoFactorFlowTest {
     @Test
     void guessingCodesLocksOut() throws Exception {
         enrol();
+        String secret = totp.open(user.getTotpSecret());
+        // A code that is wrong in every window the server accepts (never a lucky match).
+        java.util.Set<String> valid = new java.util.HashSet<>();
+        for (int k = -2; k <= 2; k++) valid.add(appCode(secret, k));
+        String wrong = "000000";
+        for (int n = 0; valid.contains(wrong); n++) wrong = String.format("%06d", n);
+        final String guess = wrong;
         AuthResponse first = auth.login(new LoginRequest("owner@example.com", "Owner-Pass!1"));
         int locked = 0;
         for (int i = 0; i < 9; i++) {
             ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                    () -> twoFactor.completeSignIn(first.twoFactorToken(), "11111" + (int) (Math.random() * 9)));
+                    () -> twoFactor.completeSignIn(first.twoFactorToken(), guess));
             if (e.getStatusCode().value() == 429) locked++;
         }
         assertTrue(locked >= 1, "locked after repeated wrong codes");
