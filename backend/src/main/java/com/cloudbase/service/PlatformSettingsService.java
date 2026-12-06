@@ -322,7 +322,36 @@ public class PlatformSettingsService {
      * Pointing a URL elsewhere therefore needs those credentials typed again in the same save: someone holding only a
      * hijacked admin session cannot redirect secrets they do not know to a server of their own.
      */
+    private static final java.util.regex.Pattern SAFE_ROOT = java.util.regex.Pattern.compile("^(/[A-Za-z0-9._-]+)+$");
+    private static final List<String> SYSTEM_ROOTS = List.of("/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc",
+            "/root", "/run", "/sbin", "/sys", "/usr", "/var/run", "/var/lib/docker", "/var/lib/containerd", "/home");
+    private static final java.util.regex.Pattern HOSTNAME = java.util.regex.Pattern.compile(
+            "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$");
+
+    /** Settings that decide where tenant data is written and which names and URLs the platform hands out. */
+    private static void requireSafeValues(Map<String, String> next) {
+        String root = next.get(VOLUME_ROOT);
+        if (root != null) {
+            String r = root.endsWith("/") ? root.substring(0, root.length() - 1) : root;
+            if (!SAFE_ROOT.matcher(r).matches() || r.contains("/../") || r.endsWith("/..") || r.contains("/./")
+                    || SYSTEM_ROOTS.stream().anyMatch(s -> r.equals(s) || r.startsWith(s + "/"))) {
+                throw credentialsRequired("Volume root must be a dedicated absolute folder such as /var/lib/cloudbase/users, not a system path.");
+            }
+            next.put(VOLUME_ROOT, r);
+        }
+        String base = next.get(BASE_DOMAIN);
+        if (base != null && !HOSTNAME.matcher(base.toLowerCase(java.util.Locale.ROOT)).matches()) {
+            throw credentialsRequired("Base domain must be a hostname such as cloudbase.website.");
+        }
+        String api = next.get(PUBLIC_API_URL);
+        if (api != null && !api.matches("^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$")
+                && !api.matches("^http://(localhost|127\\.0\\.0\\.1)(:[0-9]{1,5})?(/.*)?$")) {
+            throw credentialsRequired("Public API URL must be an https:// address.");
+        }
+    }
+
     private void requireCredentialsFollowDestination(Map<String, String> next) {
+        requireSafeValues(next);
         boolean portainerMoved = moved(next, PORTAINER_URL);
         boolean npmMoved = moved(next, NPM_URL);
         if (portainerMoved && configured(PORTAINER_API_KEY) && !next.containsKey(PORTAINER_API_KEY)) {

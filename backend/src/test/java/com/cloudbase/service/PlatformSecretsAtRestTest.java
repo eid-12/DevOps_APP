@@ -121,6 +121,22 @@ class PlatformSecretsAtRestTest {
     }
 
     @Test
+    void tenantDataCannotBePointedAtSystemFolders() {
+        PlatformSettingsService s = service();
+        for (String bad : List.of("/", "/etc", "/etc/cloudbase", "/var/lib/docker/volumes", "/var/run", "relative/path",
+                "/data/../etc", "/data with space", "/root/x")) {
+            HostingSettingsUpdateRequest r = new HostingSettingsUpdateRequest(null, null, null, null, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null, null, null, null, bad, null, null);
+            org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> s.update(null, r), bad);
+        }
+        HostingSettingsUpdateRequest ok = new HostingSettingsUpdateRequest(null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, "/srv/cloudbase/users/", null, null);
+        s.update(null, ok);
+        assertEquals("/srv/cloudbase/users", s.get(PlatformSettingsService.VOLUME_ROOT));
+    }
+
+    @Test
     void aRotatedJwtSecretFallsBackToTheEnvironmentValue() {
         TokenCipher old = new TokenCipher("an-older-secret-that-is-long-enough-for-hs512-signing-0123456789abcd");
         row(PlatformSettingsService.DOCKERHUB_TOKEN, old.encrypt("old-hub-token", "cloudbase/setting/" + PlatformSettingsService.DOCKERHUB_TOKEN));
