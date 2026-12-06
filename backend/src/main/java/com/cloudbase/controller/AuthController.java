@@ -38,9 +38,9 @@ public class AuthController {
     @PostMapping("/two-factor/enable")
     public com.cloudbase.dto.AuthDtos.TwoFactorEnabledResponse twoFactorEnable(
             @AuthenticationPrincipal UserEntity user,
-            @Valid @RequestBody com.cloudbase.dto.AuthDtos.TwoFactorCodeRequest request
+            @Valid @RequestBody com.cloudbase.dto.AuthDtos.TwoFactorEnableRequest request
     ) {
-        return twoFactor.enable(user, request.code());
+        return twoFactor.enable(user, request.password(), request.code());
     }
 
     @PostMapping("/two-factor/disable")

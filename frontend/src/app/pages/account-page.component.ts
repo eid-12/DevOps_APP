@@ -321,9 +321,13 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
                 <label for="acc-2fa-code">6-digit code</label>
                 <input id="acc-2fa-code" name="tfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456" [(ngModel)]="tfaCode" />
               </div>
+              <div class="field">
+                <label for="acc-2fa-on-pass">Your password</label>
+                <input id="acc-2fa-on-pass" name="tfaOnPassword" type="password" autocomplete="current-password" [(ngModel)]="tfaOnPassword" />
+              </div>
               <div class="modal-actions">
                 <button type="button" class="btn btn-ghost btn-sm" appPressable [disabled]="tfaBusy()" (click)="tfaSetup.set(null)">Cancel</button>
-                <button type="submit" class="btn btn-primary btn-sm" appPressable [disabled]="tfaBusy() || tfaCode.trim().length < 6">
+                <button type="submit" class="btn btn-primary btn-sm" appPressable [disabled]="tfaBusy() || tfaCode.trim().length < 6 || !tfaOnPassword">
                   {{ tfaBusy() ? 'Checking…' : 'Turn on' }}
                 </button>
               </div>
@@ -480,6 +484,7 @@ export class AccountPageComponent implements OnInit {
   readonly tfaSetup = signal<{ secret: string; qr: string } | null>(null);
   readonly recoveryCodes = signal<string[] | null>(null);
   tfaCode = '';
+  tfaOnPassword = '';
   tfaPassword = '';
   tfaOffCode = '';
   readonly githubBusy = signal(false);
@@ -676,11 +681,12 @@ export class AccountPageComponent implements OnInit {
 
   confirmTwoFactor() {
     this.tfaBusy.set(true);
-    this.auth.twoFactorEnable(this.tfaCode.trim()).subscribe({
+    this.auth.twoFactorEnable(this.tfaOnPassword, this.tfaCode.trim()).subscribe({
       next: codes => {
         this.tfaBusy.set(false);
         this.tfaSetup.set(null);
         this.tfaCode = '';
+        this.tfaOnPassword = '';
         this.recoveryCodes.set(codes);
         this.flash('Two-step sign-in is on. Other sessions were signed out.', 'ok');
       },

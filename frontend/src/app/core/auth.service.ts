@@ -168,8 +168,8 @@ export class AuthService {
   }
 
   /** Turns it on; the server ends every other session and hands this browser a new one. */
-  twoFactorEnable(code: string): Observable<string[]> {
-    return this.http.post<TwoFactorEnabled>(`${this.apiBase}/auth/two-factor/enable`, { code }).pipe(
+  twoFactorEnable(password: string, code: string): Observable<string[]> {
+    return this.http.post<TwoFactorEnabled>(`${this.apiBase}/auth/two-factor/enable`, { password, code }).pipe(
       tap(res => this.persistSession(this.normalizeAuthResponse(res.session))),
       map(res => res.recoveryCodes)
     );

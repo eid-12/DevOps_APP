@@ -56,7 +56,11 @@ public final class AuthDtos {
     ) {
     }
 
-    public record TwoFactorCodeRequest(@NotBlank @Size(max = 32) String code) {
+    /** Turning two-step sign-in on needs the password too, so a stolen session cannot lock the owner out. */
+    public record TwoFactorEnableRequest(
+            @NotBlank @Size(max = 1024) String password,
+            @NotBlank @Size(max = 32) String code
+    ) {
     }
 
     public record TwoFactorDisableRequest(

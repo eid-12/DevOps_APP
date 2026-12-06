@@ -63,6 +63,13 @@ public class AdminServiceImpl implements AdminService {
     private final DeploymentOrchestrator orchestrator;
     private final TransactionTemplate requiresNewTx;
 
+    private com.cloudbase.security.SecurityAlerts securityAlerts;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSecurityAlerts(com.cloudbase.security.SecurityAlerts securityAlerts) {
+        this.securityAlerts = securityAlerts;
+    }
+
     public AdminServiceImpl(
             UserRepository userRepository,
             ServiceRepository serviceRepository,
@@ -258,9 +265,22 @@ public class AdminServiceImpl implements AdminService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Role is required");
         }
         UserEntity user = requireUser(userId);
+        UserRole before = user.getRole();
         user.setRole(role);
         UserEntity saved = userRepository.save(user);
         auditService.record(actor, AuditAction.ROLE_CHANGED, saved.getName(), "Role changed to " + role.name());
+        if (before != role && (before == UserRole.ADMIN || role == UserRole.ADMIN) && securityAlerts != null) {
+            // Every admin (the new one and the one who did it included) hears about it, so an admin added from a
+            // stolen session does not go unnoticed.
+            String change = saved.getName() + " (" + saved.getEmail() + ") "
+                    + (role == UserRole.ADMIN ? "is now an administrator" : "is no longer an administrator")
+                    + ", changed by " + (actor != null ? actor.getEmail() : "an administrator") + ".";
+            java.util.Set<String> told = new java.util.HashSet<>();
+            for (UserEntity admin : userRepository.findAllByRole(UserRole.ADMIN)) {
+                if (told.add(admin.getId())) securityAlerts.send(admin, com.cloudbase.security.SecurityAlerts.Event.ADMINS_CHANGED, change);
+            }
+            if (told.add(saved.getId())) securityAlerts.send(saved, com.cloudbase.security.SecurityAlerts.Event.ADMINS_CHANGED, change);
+        }
         return AuthServiceImpl.toModel(saved);
     }
 
@@ -480,6 +500,13 @@ public class AdminServiceImpl implements AdminService {
                     "Platform hosting",
                     "Updated selected hosting fields only (partial save)"
             );
+            if (securityAlerts != null) {
+                String by = "Changed by " + (actor != null ? actor.getEmail() : "an administrator")
+                        + ". If no administrator meant to, check Admin > Hosting and the Audit Trail now.";
+                for (UserEntity admin : userRepository.findAllByRole(UserRole.ADMIN)) {
+                    securityAlerts.send(admin, com.cloudbase.security.SecurityAlerts.Event.HOSTING_CHANGED, by);
+                }
+            }
         }
         return saved;
     }

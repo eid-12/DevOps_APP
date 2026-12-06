@@ -33,8 +33,11 @@ public class ProjectController {
 
     private final ProjectService projectService;
     private final TerminalRateLimiter terminalRateLimiter;
+    private final com.cloudbase.security.DeployRateLimiter deployRateLimiter;
 
-    public ProjectController(ProjectService projectService, TerminalRateLimiter terminalRateLimiter) {
+    public ProjectController(ProjectService projectService, TerminalRateLimiter terminalRateLimiter,
+                             com.cloudbase.security.DeployRateLimiter deployRateLimiter) {
+        this.deployRateLimiter = deployRateLimiter;
         this.projectService = projectService;
         this.terminalRateLimiter = terminalRateLimiter;
     }
@@ -232,6 +235,7 @@ public class ProjectController {
             @PathVariable String serviceId,
             @RequestBody(required = false) DeployServiceRequest request
     ) {
+        deployRateLimiter.acquire(user.getId());
         return projectService.deploy(serviceId, user, request);
     }
 
@@ -242,6 +246,7 @@ public class ProjectController {
             @PathVariable String serviceId,
             @PathVariable String deploymentId
     ) {
+        deployRateLimiter.acquire(user.getId());
         return projectService.rollback(serviceId, deploymentId, user);
     }
 
@@ -307,6 +312,7 @@ public class ProjectController {
             @AuthenticationPrincipal UserEntity user,
             @PathVariable String serviceId
     ) {
+        deployRateLimiter.acquire(user.getId());
         return projectService.restartService(serviceId, user);
     }
 

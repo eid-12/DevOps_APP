@@ -1172,7 +1172,12 @@ public class ProjectServiceImpl implements ProjectService {
         if (!key.matches("[A-Za-z_][A-Za-z0-9_]*")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid variable key");
         }
-        List<String> serviceIds = request.serviceIds() != null ? request.serviceIds() : List.of();
+        // Only this project's services: a variable is applied from a service's own project anyway, so other ids would
+        // only be stored as noise.
+        java.util.Set<String> own = project.getServices().stream().map(ServiceEntity::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        List<String> serviceIds = request.serviceIds() == null ? List.of()
+                : request.serviceIds().stream().filter(own::contains).distinct().toList();
 
         Map<String, Object> saved;
         if (request.id() != null && !request.id().isBlank()) {

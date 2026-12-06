@@ -51,6 +51,8 @@ export class RealtimeService {
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private buffer = '';
   private token = '';
+  /** The server refused this session (expired or revoked): no retries until the token changes. */
+  private refused = false;
 
   constructor() {
     effect(() => {
@@ -58,6 +60,7 @@ export class RealtimeService {
       if (token === this.token) return;
       this.token = token;
       this.close();
+      this.refused = false;
       if (token && this.topics.size) this.open();
     });
   }
@@ -87,7 +90,7 @@ export class RealtimeService {
   }
 
   private open() {
-    if (this.socket || !this.token || typeof WebSocket === 'undefined') return;
+    if (this.socket || !this.token || this.refused || typeof WebSocket === 'undefined') return;
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
     // Raw WebSocket transport of the API's SockJS endpoint; same origin, so the page's CSP already allows it.
     const ws = new WebSocket(`${scheme}://${location.host}/ws/websocket`);
@@ -141,6 +144,7 @@ export class RealtimeService {
         // not JSON: ignore
       }
     } else if (command === 'ERROR') {
+      if (!this.connected()) this.refused = true; // refused at CONNECT: the session is not valid
       this.socket?.close(); // session ended or not allowed; onclose decides whether to retry
     }
   }
@@ -173,7 +177,7 @@ export class RealtimeService {
     this.socket = null;
     this.connected.set(false);
     this.stopHeartbeat();
-    if (!this.token || !this.topics.size) return;
+    if (!this.token || !this.topics.size || this.refused) return;
     const delay = Math.min(30000, 1000 * 2 ** Math.min(this.retries++, 5)) + Math.random() * 1000;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;

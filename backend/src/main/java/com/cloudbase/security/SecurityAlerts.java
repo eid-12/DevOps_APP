@@ -32,7 +32,11 @@ public class SecurityAlerts {
         RECOVERY_CODE_USED("A recovery code was used to sign in",
                 "Someone signed in to your CloudBase account with one of your two-step recovery codes."),
         SIGNED_OUT_EVERYWHERE("You were signed out on every device",
-                "Every session of your CloudBase account was ended with Sign out everywhere.");
+                "Every session of your CloudBase account was ended with Sign out everywhere."),
+        HOSTING_CHANGED("Platform hosting settings were changed",
+                "Admin > Hosting holds the Portainer, NPM, GitHub and Cloudflare connections; every administrator is told when it changes."),
+        ADMINS_CHANGED("The list of CloudBase administrators changed",
+                "Every administrator is told when someone gains or loses administrator rights, so an unexpected admin stands out.");
 
         final String what;
         final String detail;

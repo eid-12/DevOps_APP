@@ -89,7 +89,7 @@ class TwoFactorFlowTest {
     private TwoFactorEnabledResponse enrol() throws Exception {
         TwoFactorSetupResponse setup = twoFactor.setup(user);
         assertFalse(user.isTotpEnabled(), "not active before a code confirms it");
-        return twoFactor.enable(user, appCode(setup.secret(), -1));
+        return twoFactor.enable(user, "Owner-Pass!1", appCode(setup.secret(), -1));
     }
 
     @Test
@@ -108,14 +108,23 @@ class TwoFactorFlowTest {
     @Test
     void enrollingNeedsARealCodeAndEndsOtherSessions() throws Exception {
         TwoFactorSetupResponse setup = twoFactor.setup(user);
-        assertThrows(ResponseStatusException.class, () -> twoFactor.enable(user, "000000"));
+        assertThrows(ResponseStatusException.class, () -> twoFactor.enable(user, "Owner-Pass!1", "000000"));
         String before = jwt.generateToken("u1", "USER", user.getSessionVersion());
-        TwoFactorEnabledResponse on = twoFactor.enable(user, appCode(setup.secret(), 0));
+        TwoFactorEnabledResponse on = twoFactor.enable(user, "Owner-Pass!1", appCode(setup.secret(), 0));
         assertTrue(user.isTotpEnabled());
         assertEquals(10, on.recoveryCodes().size());
         assertNotNull(on.session().token());
         assertFalse(jwt.isCurrentSession(jwt.parseToken(before), user.getSessionVersion()), "older sessions ended");
         assertTrue(on.session().user().twoFactorEnabled());
+    }
+
+    @Test
+    void aStolenSessionCannotEnrolItsOwnPhone() throws Exception {
+        TwoFactorSetupResponse setup = twoFactor.setup(user);
+        String code = appCode(setup.secret(), 0);
+        assertThrows(ResponseStatusException.class, () -> twoFactor.enable(user, "wrong-password", code));
+        assertThrows(ResponseStatusException.class, () -> twoFactor.enable(user, null, code));
+        assertFalse(user.isTotpEnabled());
     }
 
     @Test

@@ -102,7 +102,7 @@ public class TwoFactorAuthService {
     }
 
     /** Confirms enrolment with a first code; signs out every other session and returns the recovery codes once. */
-    public TwoFactorEnabledResponse enable(UserEntity caller, String code) {
+    public TwoFactorEnabledResponse enable(UserEntity caller, String password, String code) {
         UserEntity user = locked(caller);
         if (user.isTotpEnabled()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Two-step sign-in is already on.");
@@ -112,6 +112,12 @@ public class TwoFactorAuthService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Start the setup again to get a new QR code.");
         }
         limiter.checkAllowed(user.getEmail());
+        // The password as well as a code: someone holding only a stolen session must not be able to enrol their own
+        // phone and lock the owner out of the account.
+        if (password == null || !passwords.matches(password, user.getPasswordHash())) {
+            limiter.recordFailure(user.getEmail());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The password is not right.");
+        }
         long step = totp.acceptedStep(secret, code, user.getTotpLastStep());
         if (step < 0) {
             limiter.recordFailure(user.getEmail());

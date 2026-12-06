@@ -17,6 +17,8 @@ function loginTree(router: Router, returnUrl?: string): UrlTree {
 export function isSafeReturnUrl(url: string): boolean {
   if (!url || !url.startsWith('/') || url.startsWith('//')) return false;
   if (url.includes('://')) return false;
+  // Browsers read "/\evil.com" as "//evil.com"; control characters can hide either.
+  if (url.includes('\\') || /[\u0000-\u001f\u007f]/.test(url)) return false;
   if (url.startsWith('/auth')) return false;
   return true;
 }
