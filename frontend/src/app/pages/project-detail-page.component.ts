@@ -314,14 +314,23 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
                 <span class="service-type">{{ svc.sourceType }}</span>
               </div>
               @if (servicePublicHost(svc); as host) {
-                <a
-                  class="service-url"
-                  [href]="'https://' + host"
-                  target="_blank"
-                  rel="noopener"
-                  [title]="host"
-                  (click)="$event.stopPropagation()"
-                >{{ platformHostLabel(host) }}</a>
+                @if (svc.status === 'RUNNING') {
+                  <a
+                    class="service-url"
+                    [href]="'https://' + host"
+                    target="_blank"
+                    rel="noopener"
+                    [title]="host"
+                    (click)="$event.stopPropagation()"
+                  >{{ platformHostLabel(host) }} ↗</a>
+                } @else {
+                  <!-- Not linked while the service is not running: the address would only show an error page. -->
+                  <span class="service-url service-url-off" [title]="host + ' answers once the service is running'">
+                    {{ svc.status === 'FAILED' || svc.status === 'CRASHED' ? 'Not live: open the service to see why'
+                      : svc.status === 'STOPPED' ? 'Stopped: not serving'
+                      : 'Goes live after the deploy' }}
+                  </span>
+                }
               }
 
               <div class="service-source-line">{{ sourceSummary(svc) }}</div>

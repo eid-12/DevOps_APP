@@ -120,6 +120,10 @@
   color: var(--primary-light);
   &:hover { text-decoration: underline; }
 }
+.service-url-off {
+  color: var(--muted-light);
+  &:hover { text-decoration: none; }
+}
 
 .service-card-footer {
   display: flex;
