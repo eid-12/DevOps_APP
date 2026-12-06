@@ -194,3 +194,17 @@ I never commit `.env`, `backend/src/main/resources/application-local.properties`
 ## If something looks “offline”
 
 Admin → Infrastructure talks to the API, which talks to Portainer. If the browser still shows Portainer as down with empty metrics, it is usually an old JS bundle. Hard refresh. The live API route is `GET /api/admin/infrastructure`.
+
+## Whole site down with HTTP 530 (Cloudflare tunnel)
+
+`530` (Cloudflare error 1033) on `www.`, `api.`, `manage.` and `npm.` at once means Cloudflare cannot reach the tunnel connector (`cloudflared`) on the Mini PC. The application is not involved: nothing in CloudBase or the release scripts touches `cloudflared` (the Docker janitor and image cleanup only remove `cb-svc-*` containers and unused `minipcer/*` / tenant images, never forced).
+
+Observed on 2026-12-06: drops of about 5–15 minutes at 08:55, ~09:25, ~10:03 and ~10:44 UTC, recovering on their own; the 08:55 and 10:44 drops happened with no release touching the host. While a drop lasts, releases wait up to 10 minutes and then stop with "no production change was attempted", and image cleanup waits 5 minutes and then skips with a warning.
+
+Checks and fixes on the Mini PC, most likely first:
+
+1. **Tunnel transport.** `cloudflared` uses QUIC over UDP 7844 by default; many home routers and ISPs drop or throttle long-lived UDP, which looks exactly like these drops. Switch to HTTP/2 over TCP 443: add `protocol: http2` to the tunnel's `config.yml`, or set `TUNNEL_TRANSPORT_PROTOCOL=http2` on the `cloudflared` container/service, then restart it. In the logs, QUIC trouble shows as `failed to dial to edge with quic`, `timeout: no recent network activity` or repeated `Unregistered tunnel connection`.
+2. **Logs around a drop:** `docker logs <cloudflared container> --since 3h 2>&1 | grep -Ei "error|fail|unregister|retry"` (or `journalctl -u cloudflared --since "3 hours ago"`).
+3. **A second connector.** Run another `cloudflared` with the same tunnel token (another container, or on a second machine on the LAN); Cloudflare uses whichever connector is up, so one restart or network blip no longer takes the site down.
+4. **Keep it running:** restart policy `unless-stopped`/`always` (or `Restart=always` in systemd), a current `cloudflared` version, and no power saving or sleep on the Mini PC's network adapter.
+5. **Host pressure:** if drops line up with releases or heavy builds, check memory/CPU (`docker stats`, `free -m`): an exhausted host can stall the connector.
