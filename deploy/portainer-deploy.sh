@@ -95,6 +95,14 @@ if [[ -n "$DEPLOYED_SHA" && -n "${GITHUB_TOKEN:-}" ]]; then
     case "$STATUS" in
       ahead) log "commit is newer than deployed ${DEPLOYED_SHA:0:7}" ;;
       behind|identical) log "::notice::deployed ${DEPLOYED_SHA:0:7} is newer than or equal to ${DEPLOY_SHA:0:7}; skipping"; echo "skipped=true" >> "${GITHUB_OUTPUT:-/dev/null}"; exit 0 ;;
+      # master was rewritten once (deploy/rewritten-history.txt lists the replaced commits). A release may follow one
+      # of exactly those; every other divergence is still refused.
+      diverged)
+        if grep -qx "$DEPLOYED_SHA" "${REWRITTEN_HISTORY_FILE:-$(dirname "$0")/rewritten-history.txt}" 2>/dev/null; then
+          log "deployed ${DEPLOYED_SHA:0:7} is from the rewritten history (deploy/rewritten-history.txt); ${DEPLOY_SHA:0:7} replaces it"
+        else
+          fail "deployed ${DEPLOYED_SHA:0:7} and ${DEPLOY_SHA:0:7} are 'diverged'; refusing to deploy automatically"
+        fi ;;
       *) fail "deployed ${DEPLOYED_SHA:0:7} and ${DEPLOY_SHA:0:7} are '${STATUS}'; refusing to deploy automatically" ;;
     esac
   fi

@@ -1,7 +1,8 @@
 # Jenkins (local CI)
 
 Jenkins in Docker Compose with its own Docker-in-Docker daemon, based on the
-[official Docker instructions](https://www.jenkins.io/doc/book/installing/docker/). It runs the
+[official Docker instructions](https://www.jenkins.io/doc/book/installing/docker/) and started from
+Valentin Despa's `install-jenkins-docker` template. It runs the
 same checks as the pull-request part of `.github/workflows/ci-cd.yml`, from the root
 [`Jenkinsfile`](../Jenkinsfile):
 

@@ -80,6 +80,14 @@ echo "5. diverged history is refused"
 start_mock ok diverged; run_deploy 45
 check "exits non-zero without updating" '[[ $RC -ne 0 && "$(puts | jq length)" == 0 ]]'
 
+echo "5b. diverged only because master was rewritten: a listed deployed commit may be replaced"
+REWRITTEN="$(mktemp)"; printf '%s\n' "# test" "$(printf 'a%.0s' {1..40})" > "$REWRITTEN"
+export REWRITTEN_HISTORY_FILE="$REWRITTEN"
+start_mock ok diverged; run_deploy 120
+unset REWRITTEN_HISTORY_FILE; rm -f "$REWRITTEN"
+check "deploys over a commit from the rewritten history" '[[ $RC -eq 0 && "$(puts | jq length)" -ge 1 ]]'
+check "says why" 'grep -q "from the rewritten history" "$OUT"'
+
 echo "6. wrong API key fails before any change"
 start_mock ok ahead; API_KEY=wrong run_deploy 45
 check "exits non-zero without updating" '[[ $RC -ne 0 && "$(puts | jq length)" == 0 ]]'
