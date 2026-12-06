@@ -8,6 +8,7 @@ Angular SPA (`frontend/`). Screens and journeys: [product.md](product.md). Backe
 |-------|--------|
 | Framework | Angular **21.2.25** (Node 22 builds) |
 | Language | TypeScript **5.9.3** |
+| Build | `@angular/build` 21.2.29 (esbuild/Vite `application` and `dev-server` builders); the webpack-based `@angular-devkit/build-angular` was dropped with its dev-server advisories |
 | UI | PrimeNG 21.1.10 + PrimeUIX themes 3.1.0; Lara indigo, dark scheme selected by `.cb-dark` on `html` |
 | Spinner | `ngx-spinner` 22.0.1 (npm registry) |
 | Font | Inter via `@fontsource-variable/inter` (OFL-1.1, self-hosted) |

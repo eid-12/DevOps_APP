@@ -29,6 +29,8 @@ Admin Hosting shows “configured” hints, not the raw secret, unless I type a 
 - Public status endpoint returns only container counts: no versions, hardware or component names
 - Spring Boot 3.5.x (supported line); builds on Windows behind TLS inspection need `MAVEN_OPTS=-Djavax.net.ssl.trustStoreType=Windows-ROOT`
 
+- Frontend: `npm audit --omit=dev` is clean (what browsers load). Build tooling: the only open advisories are `tar`/`glob`/`minimatch` inside `@angular/cli`'s package fetcher (`pacote`), used by `ng add`/`ng update` only, never by `ng build`; the `tar` fix needs tar 8, which the CLI does not support yet
+- Custom domains are refused, with the reason shown, unless they are a plain public hostname (letters, digits, hyphens, real top-level domain, no port or wildcard); a pasted URL is reduced to its hostname and international names become punycode. Nothing is stripped silently
 - Libraries are checked against OSV (`api.osv.dev`). The Spring Boot BOM is overridden in `pom.xml` where it lags on security fixes (Tomcat, Jackson, Netty, PostgreSQL driver, Log4j API). Two Spring advisories remain on 6.2.x and do not apply: SSE fragment rendering, WebFlux server routes and `XsltView` are not used (fixed only in Spring 7 / Boot 4)
 - nginx 1.30.6 (current stable) for the website and the edge, pinned by digest. The edge reconcile replaces an edge built from an older pinned image and rewrites routes in the same pass
 - Cloudflare Access service token (Admin → Hosting, or `CF_ACCESS_CLIENT_ID`/`CF_ACCESS_CLIENT_SECRET`) is sent on every Portainer and NPM call, so both admin hosts can sit behind Access
