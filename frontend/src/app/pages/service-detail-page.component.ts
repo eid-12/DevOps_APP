@@ -64,6 +64,20 @@ interface MetricSample {
 }
 
 const DEPLOYMENTS_PAGE_SIZE = 50;
+
+/**
+ * A failure reason fit to show the service owner. New deployments already carry one from the API; older ones may
+ * hold raw platform errors (internal hosts, ports, API paths), which are replaced by a general message.
+ */
+export function ownerSafeReason(reason: string | null | undefined): string | null {
+  const text = (reason ?? '').trim();
+  if (!text) return null;
+  const internal = /https?:\/\/|localhost|\b\d{1,3}(\.\d{1,3}){3}\b|\[[0-9a-f:]+\]|:\d{2,5}\b|\/api\/|portainer|getsockopt|exception|cb-proj-/i;
+  if (internal.test(text)) {
+    return 'The deploy failed while starting your service. Try Redeploy; if it keeps failing, contact support.';
+  }
+  return text;
+}
 const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
 
 @Component({
@@ -365,7 +379,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
                         <span class="pill pill-indigo dep-live-pill">Rollback</span>
                       }
                       @if (d.errorMessage && (d.status === 'FAILED' || deployStatusClass(d) === 'failed')) {
-                        <p class="dep-error muted">{{ d.errorMessage }}</p>
+                        <p class="dep-error muted">{{ safeReason(d.errorMessage) }}</p>
                       }
                       <span class="dep-id mono">{{ d.id }}</span>
                       <span class="dep-when">{{ d.triggeredBy }} · {{ d.startedAt | date:'short' }}</span>
@@ -1199,6 +1213,7 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
   readonly service = signal<Service | null>(null);
   readonly deployments = signal<Deployment[]>([]);
   readonly realtime = inject(RealtimeService);
+  readonly safeReason = ownerSafeReason;
   private readonly destroyRef = inject(DestroyRef);
   private readonly pageTitle = inject(Title);
   /** The tab title follows the deploy, so a deploy can be watched from another tab (as on hosting dashboards). */
@@ -1373,7 +1388,7 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
           this.messageTone.set('ok');
         } else {
           this.message.set(e.status === 'CANCELLED' ? 'Deploy cancelled'
-            : 'Deploy failed — ' + (e.errorMessage || 'see Logs for the stage that failed'));
+            : 'Deploy failed — ' + (ownerSafeReason(e.errorMessage) || 'see Logs for the stage that failed'));
           this.messageTone.set('error');
           if (e.status === 'FAILED') this.setTab('logs');
         }
@@ -2193,8 +2208,7 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
         tone: 'error',
         icon: '!',
         title: 'Deploy didn’t finish',
-        body: 'Something went wrong starting this service. Fix the issue, then Redeploy.',
-        detail: this.softenTech(rawLog),
+        body: ownerSafeReason(latest?.errorMessage) ?? 'Something went wrong starting this service. Fix the issue, then Redeploy.',
         primary: 'redeploy',
         primaryLabel: 'Try Redeploy',
         secondary: 'logs'
@@ -2537,8 +2551,7 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
           }
           if (service.status === 'FAILED') {
             const latest = this.deployments()[0];
-            const reason = latest?.errorMessage
-              || latest?.logs?.split('\n').filter(Boolean).at(-1)
+            const reason = ownerSafeReason(latest?.errorMessage)
               || 'see Logs for the stage that failed';
             this.message.set('Deploy failed — ' + reason);
             this.messageTone.set('error');

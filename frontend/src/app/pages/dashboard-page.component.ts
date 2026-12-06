@@ -262,10 +262,19 @@ type CreateKind = 'empty' | 'github' | 'docker' | 'database';
                   <p class="railway-card-desc">{{ project.description }}</p>
                 }
                 <div class="railway-canvas">
-                  @for (svc of project.services; track svc.id) {
-                    <div class="railway-service-block {{ sourceToTone(svc.sourceType) }}" [title]="svc.name + ' · ' + svc.status">
-                      <span class="railway-service-icon">{{ sourceIcon(svc.sourceType) }}</span>
+                  @for (svc of project.services.slice(0, 4); track svc.id) {
+                    <div class="railway-service-row" [title]="svc.name + ' · ' + serviceStateLabel(svc.status)">
+                      <span class="railway-service-block {{ sourceToTone(svc.sourceType) }}">
+                        <span class="railway-service-icon">{{ sourceIcon(svc.sourceType) }}</span>
+                      </span>
+                      <span class="railway-service-name">{{ svc.name }}</span>
+                      <span class="svc-state svc-state-{{ serviceStateTone(svc.status) }}">
+                        <span class="svc-state-dot" aria-hidden="true"></span>{{ serviceStateLabel(svc.status) }}
+                      </span>
                     </div>
+                  }
+                  @if (project.services.length > 4) {
+                    <span class="railway-more">+{{ project.services.length - 4 }} more</span>
                   }
                   @if (!project.services.length) {
                     <span class="railway-empty-canvas">No services yet</span>
@@ -855,12 +864,15 @@ export class DashboardPageComponent implements OnInit {
     this.auth.dismissOnboarding().subscribe();
   }
 
+  /** A service is actually up (an attempted deploy that failed does not count). */
   hasAnyDeploy(): boolean {
-    return this.projects().some(p => p.services.some(s => s.status === 'RUNNING' || !!s.latestDeploymentId));
+    return this.projects().some(p => p.services.some(s => s.status === 'RUNNING'));
   }
 
+  /** A running app answers on a public address (not just one that was assigned). */
   hasDomain(): boolean {
-    return this.projects().some(p => p.services.some(s => !!(s.customDomain || s.subdomain)));
+    return this.projects().some(p => p.services.some(s =>
+      s.status === 'RUNNING' && s.sourceType !== 'DATABASE' && !!(s.customDomain || s.subdomain)));
   }
 
   openCreateModal() {
@@ -1153,6 +1165,27 @@ export class DashboardPageComponent implements OnInit {
 
   addEnvVar() { this.draft.envVars.push({ key: '', value: '', isSecret: false }); }
   removeEnvVar(i: number) { this.draft.envVars.splice(i, 1); }
+
+  /** Short status words, as hosting dashboards show them on each service. */
+  serviceStateLabel(status: string): string {
+    switch (status) {
+      case 'RUNNING': return 'Live';
+      case 'BUILDING': return 'Building…';
+      case 'DEPLOYING': return 'Deploying…';
+      case 'PENDING': return 'Not deployed';
+      case 'FAILED': return 'Failed';
+      case 'CRASHED': return 'Crashed';
+      case 'STOPPED': return 'Stopped';
+      default: return status;
+    }
+  }
+
+  serviceStateTone(status: string): 'ok' | 'busy' | 'bad' | 'idle' {
+    if (status === 'RUNNING') return 'ok';
+    if (status === 'BUILDING' || status === 'DEPLOYING') return 'busy';
+    if (status === 'FAILED' || status === 'CRASHED') return 'bad';
+    return 'idle';
+  }
 
   sourceIcon(type: string): string {
     return ({ GITHUB: '⊙', DOCKER: '◈', DATABASE: '◉' } as Record<string, string>)[type] ?? '◌';

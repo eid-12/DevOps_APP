@@ -1582,6 +1582,66 @@
   background-color: rgba(8, 12, 24, 0.65);
 }
 
+/* One line per service on a project card: what it is, its name, and whether it is up. */
+.railway-canvas:has(.railway-service-row) {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.railway-service-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(148, 163, 184, 0.1);
+}
+.railway-service-row .railway-service-block {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border-radius: 8px;
+}
+.railway-service-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.railway-more {
+  font-size: 0.78rem;
+  color: var(--muted-light);
+  padding-left: 4px;
+}
+.svc-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted-light);
+}
+.svc-state-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.svc-state-ok { color: var(--ok); }
+.svc-state-bad { color: var(--danger); }
+.svc-state-busy { color: var(--amber); }
+.svc-state-busy .svc-state-dot { animation: svc-pulse 1.2s ease-in-out infinite; }
+@keyframes svc-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) {
+  .svc-state-busy .svc-state-dot { animation: none; }
+}
+
 .railway-service-block {
   width: 44px;
   height: 44px;

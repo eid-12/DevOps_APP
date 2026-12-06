@@ -199,7 +199,7 @@ public class DeploymentOrchestrator {
         // GitHub: refuse when CI never built an image (avoids opaque Portainer 500).
         if (github) {
             appendStage(deploymentId, DeploymentStatus.BUILDING, "building",
-                    "Checking GitHub image on Docker Hub before Portainer…");
+                    "Checking that the image from GitHub is ready…");
             String gate = githubDeployGateReason(service);
             if (gate != null) {
                 onStackFailure(serviceId, deploymentId, new IllegalStateException(gate));
@@ -214,7 +214,7 @@ public class DeploymentOrchestrator {
                     return reloadDeployment(deployment);
                 }
                 appendStage(deploymentId, DeploymentStatus.BUILDING, "building",
-                        "Image pulled. Handing off to Portainer.");
+                        "Image downloaded. Starting your service…");
             } else {
                 String missingImage = missingDockerHubImageReason(service, imageTag);
                 if (missingImage != null) {
@@ -222,12 +222,12 @@ public class DeploymentOrchestrator {
                     return reloadDeployment(deployment);
                 }
                 appendStage(deploymentId, DeploymentStatus.BUILDING, "building",
-                        "Docker image found. Handing off to Portainer.");
+                        "Image found. Starting your service…");
             }
         }
 
         appendStage(deploymentId, DeploymentStatus.DEPLOYING, "deploying",
-                "Creating/updating Portainer stack " + stackName + "…");
+                "Starting your service…");
         service.setStatus(ServiceStatus.DEPLOYING);
         serviceRepository.save(service);
         eventPublisher.publishServiceStatusUpdate(service);
@@ -245,7 +245,7 @@ public class DeploymentOrchestrator {
                                 ? Mono.<Void>empty()
                                 : Mono.error(new IllegalStateException(isolationRefusal(outcome)))));
         // Logged before subscribing: a fast failure on another thread must not be followed by this stage line.
-        appendStage(deploymentId, DeploymentStatus.DEPLOYING, "deploying", "Portainer API call started");
+        appendStage(deploymentId, DeploymentStatus.DEPLOYING, "deploying", "Waiting for the container to start…");
         network.then(Mono.defer(() -> portainerClient.upsertStack(stackName, compose, env, existingStackId, pullImage)))
                 .onErrorMap(this::friendlyPortainerError)
                 .flatMap(result -> {
@@ -1160,7 +1160,7 @@ public class DeploymentOrchestrator {
                     deployment.setPortainerStackId(stackId);
                 }
                 deployment.setLogs(appendLogLine(deployment.getLogs(),
-                        "[" + clock() + "] [Success] Portainer stack upserted, container running, public app verified"));
+                        "[" + clock() + "] [Success] Service running and its public address answers"));
                 deploymentRepository.save(deployment);
                 eventPublisher.publishDeploymentUpdate(deployment);
             });
@@ -1181,7 +1181,7 @@ public class DeploymentOrchestrator {
                 serviceRepository.save(service);
                 eventPublisher.publishServiceStatusUpdate(service);
                 String href = "/projects/" + service.getProject().getId() + "/services/" + service.getId();
-                String msg = error != null && error.getMessage() != null ? error.getMessage() : "unknown error";
+                String msg = CustomerMessages.deployFailure(error != null ? error.getMessage() : null);
                 notificationService.notifyUser(
                         service.getProject().getOwnerId(),
                         "Deploy failed",
@@ -1197,7 +1197,8 @@ public class DeploymentOrchestrator {
                 deployment.setStatus(DeploymentStatus.FAILED);
                 deployment.setStage("failed");
                 deployment.setFinishedAt(Instant.now());
-                String msg = error != null && error.getMessage() != null ? error.getMessage() : "unknown error";
+                // The owner sees what happened and what to do; the raw error (internal hosts, API paths) is only logged.
+                String msg = CustomerMessages.deployFailure(error != null ? error.getMessage() : null);
                 deployment.setErrorMessage(msg);
                 deployment.setLogs(appendLogLine(deployment.getLogs(),
                         "[" + clock() + "] [Failed] " + msg));
