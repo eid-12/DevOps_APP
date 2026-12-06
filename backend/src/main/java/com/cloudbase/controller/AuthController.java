@@ -17,9 +17,38 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final com.cloudbase.service.impl.TwoFactorAuthService twoFactor;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, com.cloudbase.service.impl.TwoFactorAuthService twoFactor) {
         this.authService = authService;
+        this.twoFactor = twoFactor;
+    }
+
+    /** Second step of sign-in for accounts with two-step sign-in on (public: there is no session yet). */
+    @PostMapping("/login/two-factor")
+    public AuthResponse loginTwoFactor(@Valid @RequestBody com.cloudbase.dto.AuthDtos.TwoFactorLoginRequest request) {
+        return twoFactor.completeSignIn(request.twoFactorToken(), request.code());
+    }
+
+    @PostMapping("/two-factor/setup")
+    public com.cloudbase.dto.AuthDtos.TwoFactorSetupResponse twoFactorSetup(@AuthenticationPrincipal UserEntity user) {
+        return twoFactor.setup(user);
+    }
+
+    @PostMapping("/two-factor/enable")
+    public com.cloudbase.dto.AuthDtos.TwoFactorEnabledResponse twoFactorEnable(
+            @AuthenticationPrincipal UserEntity user,
+            @Valid @RequestBody com.cloudbase.dto.AuthDtos.TwoFactorCodeRequest request
+    ) {
+        return twoFactor.enable(user, request.code());
+    }
+
+    @PostMapping("/two-factor/disable")
+    public UserAccount twoFactorDisable(
+            @AuthenticationPrincipal UserEntity user,
+            @Valid @RequestBody com.cloudbase.dto.AuthDtos.TwoFactorDisableRequest request
+    ) {
+        return twoFactor.disable(user, request.password(), request.code());
     }
 
     @PostMapping("/login")

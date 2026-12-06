@@ -26,6 +26,7 @@ JSON. JWT in `Authorization: Bearer`. Validation errors come back as messages th
 | GET | `/api/auth/me` |
 | PATCH | `/api/auth/profile` and password |
 | POST | `/api/auth/sign-out-everywhere` (ends every session of the account, this one included) |
+| POST | `/api/auth/two-factor/setup`, `/enable` {code}, `/disable` {password, code}; public `/api/auth/login/two-factor` {twoFactorToken, code}; admin `/api/admin/users/{id}/two-factor/reset` |
 | GitHub | connect / repos / disconnect |
 | GET | `/api/auth/usage`, plan |
 | Notifications | `/api/notifications`, unread-count, mark read |

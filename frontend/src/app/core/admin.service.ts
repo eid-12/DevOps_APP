@@ -48,6 +48,13 @@ export class AdminService {
     return this.http.post<{ message: string }>(`${this.apiBase}/admin/users/${userId}/password-reset`, {});
   }
 
+  /** Lost phone: turns off the user's two-step sign-in and ends their sessions. */
+  resetTwoFactor(userId: string): Observable<UserAccount> {
+    const denied = this.requireAdmin();
+    if (denied) return denied;
+    return this.http.post<UserAccount>(`${this.apiBase}/admin/users/${userId}/two-factor/reset`, {});
+  }
+
   verifyEmail(userId: string): Observable<UserAccount> {
     const denied = this.requireAdmin();
     if (denied) return denied;

@@ -7,10 +7,19 @@ on:
     branches: [master]
   push:
     branches: [master]
+    # Changes that cannot alter the images do not roll production: every rollout pulls and restarts on the Mini PC,
+    # and the Cloudflare tunnel has dropped right after rollouts.
     paths-ignore:
       - 'deploy/maps-frontend/**'
       - 'deploy/maps-release.json'
       - '.github/workflows/maps-frontend.yml'
+      - 'deploy/cleanup-images.cjs'
+      - '.github/workflows/cleanup-images.yml'
+      - 'docs/**'
+      - 'tests/local/**'
+      - 'jenkins/**'
+      - 'Jenkinsfile'
+      - '**/*.md'
 
 permissions:
   contents: read

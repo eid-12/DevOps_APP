@@ -92,6 +92,23 @@ public class UserEntity {
     @Column(length = 36)
     private String vanityServiceId;
 
+    /** Authenticator secret, encrypted (see TwoFactorService); set while enrolling, active once totpEnabled. */
+    @Column(name = "totp_secret", length = 512)
+    private String totpSecret;
+
+    @Column(name = "totp_enabled", nullable = false)
+    @Builder.Default
+    private boolean totpEnabled = false;
+
+    /** Last accepted 30-second step: a code is never accepted twice. */
+    @Column(name = "totp_last_step", nullable = false)
+    @Builder.Default
+    private long totpLastStep = 0;
+
+    /** SHA-256 hashes of unused one-time recovery codes, comma separated. */
+    @Column(name = "totp_recovery_codes", columnDefinition = "TEXT")
+    private String totpRecoveryCodes;
+
     @CreationTimestamp
     private Instant createdAt;
 

@@ -2506,6 +2506,39 @@ form.ng-submitted input.ng-invalid {
   width: 100%;
 }
 
+/* Two-step sign-in */
+.account-2fa {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.account-2fa-title {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+}
+.account-2fa-qr {
+  display: block;
+  margin: 10px 0;
+  padding: 8px;
+  background: #fff; /* QR codes need a light quiet zone to scan in dark mode */
+  border-radius: var(--radius-lg);
+  image-rendering: pixelated;
+}
+.account-2fa-key {
+  word-break: break-all;
+  user-select: all;
+}
+.account-2fa-code-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+  margin: 10px 0;
+  padding: 12px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  code { user-select: all; letter-spacing: 0.04em; }
+}
+
 .admin-account-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));

@@ -23,10 +23,13 @@ public class AdminController {
 
     private final AdminService adminService;
     private final EmailService emailService;
+    private final com.cloudbase.service.impl.TwoFactorAuthService twoFactor;
 
-    public AdminController(AdminService adminService, EmailService emailService) {
+    public AdminController(AdminService adminService, EmailService emailService,
+                           com.cloudbase.service.impl.TwoFactorAuthService twoFactor) {
         this.adminService = adminService;
         this.emailService = emailService;
+        this.twoFactor = twoFactor;
     }
 
     @GetMapping("/users")
@@ -59,6 +62,15 @@ public class AdminController {
             @RequestBody RoleChangeRequest request
     ) {
         return adminService.updateRole(admin, userId, request.role());
+    }
+
+    /** Lost phone: turns off the user's two-step sign-in and ends their sessions (another admin only). */
+    @PostMapping("/users/{userId}/two-factor/reset")
+    public UserAccount resetTwoFactor(
+            @AuthenticationPrincipal UserEntity admin,
+            @PathVariable String userId
+    ) {
+        return twoFactor.adminReset(admin, userId);
     }
 
     @PostMapping("/users/{userId}/verify-email")

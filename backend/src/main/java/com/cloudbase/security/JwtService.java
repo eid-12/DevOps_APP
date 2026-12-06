@@ -72,6 +72,30 @@ public class JwtService {
                 .compact();
     }
 
+    /**
+     * Proof that the password was right, for an account that still owes its authenticator code. Five minutes,
+     * bound to the session version; never a session itself (the auth filter refuses any token with a purpose).
+     */
+    public String generateTwoFactorToken(String userId, int sessionVersion) {
+        return Jwts.builder()
+                .subject(userId)
+                .claim("purpose", "two_factor")
+                .claim("sv", sessionVersion)
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 5 * 60 * 1000L))
+                .signWith(key)
+                .compact();
+    }
+
+    /** Claims of a valid two-factor token; throws for anything else (expired, other purpose, bad signature). */
+    public Claims parseTwoFactorToken(String token) {
+        Claims claims = parseToken(token);
+        if (!"two_factor".equals(claims.get("purpose", String.class))) {
+            throw new IllegalArgumentException("Invalid two-factor token");
+        }
+        return claims;
+    }
+
     public String parsePasswordResetUserId(String token) {
         return passwordResetClaims(token).getSubject();
     }

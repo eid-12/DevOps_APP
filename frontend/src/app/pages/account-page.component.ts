@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
 import { Router, RouterLink, ActivatedRoute } from '@angular/router';
+import qrcode from 'qrcode-generator';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
@@ -281,6 +282,59 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
             </button>
           </div>
         </form>
+        <div class="account-2fa u-mt-14" id="two-step">
+          <h4 class="account-2fa-title">Two-step sign-in</h4>
+          @if (recoveryCodes(); as codes) {
+            <div class="account-2fa-codes" role="region" aria-label="Recovery codes">
+              <p class="muted-hint"><strong>Save these recovery codes now.</strong> Each one signs you in once if you lose your phone. They will not be shown again.</p>
+              <ul class="account-2fa-code-list">
+                @for (c of codes; track c) { <li><code>{{ c }}</code></li> }
+              </ul>
+              <div class="modal-actions">
+                <button type="button" class="btn btn-ghost btn-sm" appPressable (click)="copyRecoveryCodes(codes)">Copy codes</button>
+                <button type="button" class="btn btn-primary btn-sm" appPressable (click)="recoveryCodes.set(null)">I saved them</button>
+              </div>
+            </div>
+          } @else if (auth.user()?.twoFactorEnabled) {
+            <p class="muted-hint"><span class="pill pill-emerald">On</span> Signing in asks for a code from your authenticator app.</p>
+            <form class="account-pwd-form" (ngSubmit)="disableTwoFactor()" novalidate>
+              <div class="field">
+                <label for="acc-2fa-pass">Password</label>
+                <input id="acc-2fa-pass" name="tfaPassword" type="password" autocomplete="current-password" [(ngModel)]="tfaPassword" />
+              </div>
+              <div class="field">
+                <label for="acc-2fa-off">Code from your app (or a recovery code)</label>
+                <input id="acc-2fa-off" name="tfaOffCode" inputmode="numeric" autocomplete="one-time-code" maxlength="20" [(ngModel)]="tfaOffCode" />
+              </div>
+              <div class="modal-actions">
+                <button type="submit" class="btn btn-ghost btn-sm" appPressable [disabled]="tfaBusy() || !tfaPassword || !tfaOffCode.trim()">
+                  {{ tfaBusy() ? 'Turning off…' : 'Turn off two-step sign-in' }}
+                </button>
+              </div>
+            </form>
+          } @else if (tfaSetup(); as s) {
+            <p class="muted-hint">1. Scan this code with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…).<br />2. Enter the 6-digit code the app shows.</p>
+            <img class="account-2fa-qr" [src]="s.qr" width="184" height="184" alt="QR code to add CloudBase to your authenticator app" />
+            <p class="muted-hint">Can't scan it? Enter this key in the app: <code class="account-2fa-key">{{ s.secret }}</code></p>
+            <form class="account-pwd-form" (ngSubmit)="confirmTwoFactor()" novalidate>
+              <div class="field">
+                <label for="acc-2fa-code">6-digit code</label>
+                <input id="acc-2fa-code" name="tfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456" [(ngModel)]="tfaCode" />
+              </div>
+              <div class="modal-actions">
+                <button type="button" class="btn btn-ghost btn-sm" appPressable [disabled]="tfaBusy()" (click)="tfaSetup.set(null)">Cancel</button>
+                <button type="submit" class="btn btn-primary btn-sm" appPressable [disabled]="tfaBusy() || tfaCode.trim().length < 6">
+                  {{ tfaBusy() ? 'Checking…' : 'Turn on' }}
+                </button>
+              </div>
+            </form>
+          } @else {
+            <p class="muted-hint">Add a code from your phone to your password, so a stolen password alone cannot open your account.</p>
+            <button type="button" class="btn btn-primary btn-sm" appPressable [disabled]="tfaBusy()" (click)="startTwoFactor()">
+              {{ tfaBusy() ? 'Preparing…' : 'Turn on two-step sign-in' }}
+            </button>
+          }
+        </div>
         <div class="account-signout-all u-mt-14">
           <p class="muted-hint">Lost a device or signed in on a shared computer? End every session of this account, on all devices including this one.</p>
           <button
@@ -422,6 +476,12 @@ export class AccountPageComponent implements OnInit {
   readonly savingPassword = signal(false);
   readonly savingNotif = signal(false);
   readonly signingOutEverywhere = signal(false);
+  readonly tfaBusy = signal(false);
+  readonly tfaSetup = signal<{ secret: string; qr: string } | null>(null);
+  readonly recoveryCodes = signal<string[] | null>(null);
+  tfaCode = '';
+  tfaPassword = '';
+  tfaOffCode = '';
   readonly githubBusy = signal(false);
   readonly githubSwitchOpen = signal(false);
   readonly message = signal('');
@@ -593,6 +653,68 @@ export class AccountPageComponent implements OnInit {
         this.flash(e?.error?.message ?? 'Failed to change password', 'error');
       }
     });
+  }
+
+  startTwoFactor() {
+    this.tfaBusy.set(true);
+    this.auth.twoFactorSetup().subscribe({
+      next: s => {
+        // The QR code is drawn in the browser from the otpauth link: the secret never goes to a third party.
+        const qr = qrcode(0, 'M');
+        qr.addData(s.otpauthUri);
+        qr.make();
+        this.tfaSetup.set({ secret: s.secret.replace(/(.{4})/g, '$1 ').trim(), qr: qr.createDataURL(4, 8) });
+        this.tfaCode = '';
+        this.tfaBusy.set(false);
+      },
+      error: e => {
+        this.tfaBusy.set(false);
+        this.flash(e?.error?.message ?? 'Could not start two-step sign-in. Try again.', 'error');
+      }
+    });
+  }
+
+  confirmTwoFactor() {
+    this.tfaBusy.set(true);
+    this.auth.twoFactorEnable(this.tfaCode.trim()).subscribe({
+      next: codes => {
+        this.tfaBusy.set(false);
+        this.tfaSetup.set(null);
+        this.tfaCode = '';
+        this.recoveryCodes.set(codes);
+        this.flash('Two-step sign-in is on. Other sessions were signed out.', 'ok');
+      },
+      error: e => {
+        this.tfaBusy.set(false);
+        this.tfaCode = '';
+        this.flash(e?.error?.message ?? 'That code is not right. Try the current one from your app.', 'error');
+      }
+    });
+  }
+
+  disableTwoFactor() {
+    if (!confirm('Turn off two-step sign-in? Your password alone will open your account again.')) return;
+    this.tfaBusy.set(true);
+    this.auth.twoFactorDisable(this.tfaPassword, this.tfaOffCode.trim()).subscribe({
+      next: () => {
+        this.tfaBusy.set(false);
+        this.tfaPassword = '';
+        this.tfaOffCode = '';
+        this.flash('Two-step sign-in is off.', 'ok');
+      },
+      error: e => {
+        this.tfaBusy.set(false);
+        this.tfaOffCode = '';
+        this.flash(e?.error?.message ?? 'The password or the code is not right.', 'error');
+      }
+    });
+  }
+
+  copyRecoveryCodes(codes: string[]) {
+    navigator.clipboard?.writeText(codes.join('\n')).then(
+      () => this.flash('Recovery codes copied. Keep them somewhere safe.', 'ok'),
+      () => this.flash('Could not copy. Select the codes and copy them by hand.', 'error')
+    );
   }
 
   signOutEverywhere() {

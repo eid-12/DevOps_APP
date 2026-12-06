@@ -22,10 +22,21 @@ if (process.argv.includes('--test')) {
       if(!r.ok) throw Error('Cleanup request refused: HTTP '+r.status);
       return r.status===204?null:r.json();
     }
-    for(const host of ['www','maps']) {
-      const r=await fetch('https://'+host+'.cloudbase.website/',{signal:AbortSignal.timeout(15000)});
-      if(r.status!==200) throw Error('Public health check failed; no cleanup attempted');
-    }
+    // Cleanup runs only against a healthy host. The Cloudflare tunnel drops for a few minutes now and then
+    // (HTTP 530), often right after a release: wait up to 5 minutes for both sites, then skip without failing
+    // the run, since nothing was touched and the next release runs cleanup again.
+    const healthy=async()=>{
+      for(const host of ['www','maps']) {
+        try {
+          const r=await fetch('https://'+host+'.cloudbase.website/',{signal:AbortSignal.timeout(15000)});
+          if(r.status!==200) return host+' HTTP '+r.status;
+        } catch(e) { return host+' unreachable'; }
+      }
+      return null;
+    };
+    let down=await healthy();
+    for(let i=0;down&&i<10;i++){ await new Promise(r=>setTimeout(r,30000)); down=await healthy(); }
+    if(down){ console.log('::warning::Sites not healthy ('+down+'); cleanup skipped, nothing removed'); return; }
     let removed=0;
     for(const image of await api('GET','/images/json?all=false')) {
       // Re-read all running AND stopped container references before each deletion.

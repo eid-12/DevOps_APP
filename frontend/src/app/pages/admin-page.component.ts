@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule, NgForm } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -48,6 +48,16 @@ const STRONG_PASSWORD = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#._-]).{8,
         <!-- Account Tab -->
         @if (tab() === 'account') {
           <section class="admin-account-grid">
+            <div class="panel panel-pad">
+              <h3 class="panel-title">Two-step sign-in</h3>
+              @if (twoFactorOn()) {
+                <p class="muted-hint"><span class="pill pill-emerald">On</span> Signing in to this admin account asks for a code from your authenticator app.</p>
+                <button type="button" class="btn btn-ghost btn-sm" appPressable (click)="openTwoFactor()">Manage</button>
+              } @else {
+                <p class="muted-hint"><span class="pill pill-red">Off</span> This account controls the whole platform. Add a code from your phone so a stolen password alone cannot open it.</p>
+                <button type="button" class="btn btn-primary btn-sm" appPressable (click)="openTwoFactor()">Turn on two-step sign-in</button>
+              }
+            </div>
             <div class="panel panel-pad">
               <h3 class="panel-title">Profile</h3>
               <form #profileForm="ngForm" (ngSubmit)="saveAdminProfile(profileForm)" novalidate>
@@ -290,6 +300,11 @@ const STRONG_PASSWORD = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#._-]).{8,
                           <button class="btn btn-sm btn-ghost" (click)="sendPasswordReset(user)">
                             Reset Password
                           </button>
+                          @if (user.twoFactorEnabled) {
+                            <button class="btn btn-sm btn-ghost" (click)="resetTwoFactor(user)">
+                              Reset 2FA
+                            </button>
+                          }
                         </div>
                       </td>
                       <td>
@@ -482,6 +497,11 @@ export class AdminPageComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  readonly twoFactorOn = computed(() => this.auth.user()?.twoFactorEnabled === true);
+
+  openTwoFactor() {
+    void this.router.navigate(['/account'], { fragment: 'two-step' });
+  }
 
   readonly tab = signal<AdminTab>('infrastructure');
   readonly users = signal<UserAccount[]>([]);
@@ -922,6 +942,14 @@ export class AdminPageComponent implements OnInit {
         this.loadAll();
       },
       error: e => this.setGovernanceMessage(e?.error?.message ?? 'Failed to send reset link.', 'error')
+    });
+  }
+
+  resetTwoFactor(user: UserAccount) {
+    if (!window.confirm(`Turn off two-step sign-in for ${user.name}? Use this only when they lost their phone and their recovery codes; their sessions end.`)) return;
+    this.adminService.resetTwoFactor(user.id).subscribe({
+      next: () => { this.setGovernanceMessage(`Two-step sign-in turned off for ${user.name}. They sign in with their password and can set it up again.`); this.loadAll(); },
+      error: e => this.setGovernanceMessage(e?.error?.message ?? 'Failed to reset two-step sign-in.', 'error')
     });
   }
 

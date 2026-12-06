@@ -21,6 +21,8 @@ export interface UserAccount {
   createdAt?: string;
   onboardingDismissed?: boolean;
   planId?: 'free';
+  /** Sign-in also asks for an authenticator-app code. */
+  twoFactorEnabled?: boolean;
 }
 
 export interface GitHubConnection {
@@ -69,6 +71,20 @@ export interface AuthResponse {
   expiresAt?: string | null;
   /** Seconds until expiry at login time. */
   expiresInSeconds?: number;
+  /** Password accepted; the authenticator code is still needed (no token or user yet). */
+  twoFactorRequired?: boolean;
+  /** Short-lived proof of the password step, sent back with the code. */
+  twoFactorToken?: string | null;
+}
+
+export interface TwoFactorSetup {
+  secret: string;
+  otpauthUri: string;
+}
+
+export interface TwoFactorEnabled {
+  recoveryCodes: string[];
+  session: AuthResponse;
 }
 
 /** A Project is a logical canvas that contains multiple Services */

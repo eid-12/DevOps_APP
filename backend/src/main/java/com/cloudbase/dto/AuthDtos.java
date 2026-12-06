@@ -30,11 +30,47 @@ public final class AuthDtos {
             /** ISO-8601 absolute expiry of the access token; null when no token issued. */
             String expiresAt,
             /** Seconds until expiry at issue time; 0 when no token. */
-            long expiresInSeconds
+            long expiresInSeconds,
+            /** True when the password was right but the account's authenticator code is still needed. */
+            boolean twoFactorRequired,
+            /** Short-lived proof of the password step, sent back with the code; null otherwise. */
+            String twoFactorToken
     ) {
         public AuthResponse(String token, UserAccount user, String message) {
-            this(token, user, message, null, 0L);
+            this(token, user, message, null, 0L, false, null);
         }
+
+        public AuthResponse(String token, UserAccount user, String message, String expiresAt, long expiresInSeconds) {
+            this(token, user, message, expiresAt, expiresInSeconds, false, null);
+        }
+
+        public static AuthResponse twoFactorChallenge(String twoFactorToken) {
+            return new AuthResponse(null, null, "Enter the 6-digit code from your authenticator app.", null, 0L, true,
+                    twoFactorToken);
+        }
+    }
+
+    public record TwoFactorLoginRequest(
+            @NotBlank @Size(max = 2048) String twoFactorToken,
+            @NotBlank @Size(max = 32) String code
+    ) {
+    }
+
+    public record TwoFactorCodeRequest(@NotBlank @Size(max = 32) String code) {
+    }
+
+    public record TwoFactorDisableRequest(
+            @NotBlank @Size(max = 1024) String password,
+            @NotBlank @Size(max = 32) String code
+    ) {
+    }
+
+    /** Shown once while enrolling: the secret (for typing in) and the otpauth link (for the QR code). */
+    public record TwoFactorSetupResponse(String secret, String otpauthUri) {
+    }
+
+    /** Recovery codes are shown exactly once; the session is new because enabling signs out every other one. */
+    public record TwoFactorEnabledResponse(java.util.List<String> recoveryCodes, AuthResponse session) {
     }
 
     /** Frontend sends the OAuth ?code= here; secret stays on the server. */

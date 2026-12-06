@@ -109,6 +109,11 @@ public class AuthServiceImpl implements AuthService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Account is not active. Contact an administrator.");
         }
 
+        if (user.isTotpEnabled()) {
+            // Password right; the session is issued only after the authenticator code (TwoFactorAuthService).
+            return AuthResponse.twoFactorChallenge(jwtService.generateTwoFactorToken(user.getId(), user.getSessionVersion()));
+        }
+
         String token = jwtService.generateToken(user.getId(), user.getRole().name(), user.getSessionVersion());
         var exp = jwtService.getExpiration(token);
         return new AuthResponse(
@@ -157,7 +162,7 @@ public class AuthServiceImpl implements AuthService {
             // Shaped exactly like a new account (random id in the same format): nothing marks this answer as different.
             UserAccount echo = new UserAccount("u-" + UUID.randomUUID().toString().substring(0, 8), request.name(), email, UserRole.USER,
                     AccountStatus.PENDING_ACTIVATION, false, false, GitHubConnection.disconnected(), false,
-                    new com.cloudbase.model.NotificationPrefs(true, true, false));
+                    new com.cloudbase.model.NotificationPrefs(true, true, false), false);
             return new AuthResponse(null, echo,
                     "We sent a 6-digit verification code to your email. Enter it to confirm your address.");
         }
@@ -440,7 +445,8 @@ public class AuthServiceImpl implements AuthService {
                         entity.isNotifyEmailDeployments(),
                         entity.isNotifyEmailFailures(),
                         entity.isNotifyEmailWeeklyUsage()
-                )
+                ),
+                entity.isTotpEnabled()
         );
     }
 

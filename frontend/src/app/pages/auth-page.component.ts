@@ -11,6 +11,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormBuilder,
+  FormControl,
+  FormGroup,
   ReactiveFormsModule,
   ValidationErrors,
   ValidatorFn,
@@ -96,6 +98,36 @@ const PENDING_VERIFY_KEY = 'cloudbase.pendingVerificationEmail';
           <h2 class="auth-form-title">{{ copy().title }}</h2>
           <p class="muted auth-form-sub">{{ copy().subtitle }}</p>
 
+          @if (twoFactorToken()) {
+          <form class="auth-form" [formGroup]="twoFactorForm" (ngSubmit)="submitTwoFactor()" novalidate>
+            <p class="muted auth-form-sub">
+              Open your authenticator app and enter the 6-digit code for CloudBase.
+              Lost your phone? Enter one of your recovery codes instead.
+            </p>
+            <div class="field">
+              <label for="auth-2fa">Authentication code</label>
+              <input
+                id="auth-2fa"
+                formControlName="code"
+                inputmode="numeric"
+                maxlength="20"
+                placeholder="123456"
+                autocomplete="one-time-code"
+              />
+            </div>
+            @if (feedback()) {
+              <div class="pill" role="status" [class.pill-emerald]="feedback()!.kind === 'success'" [class.pill-red]="feedback()!.kind === 'error'">
+                {{ feedback()!.text }}
+              </div>
+            }
+            <button type="submit" class="btn btn-primary auth-submit" [disabled]="loading() || !twoFactorCode.value.trim()">
+              {{ loading() ? 'Checking…' : 'Verify and sign in' }}
+            </button>
+            <button type="button" class="btn btn-ghost auth-submit" [disabled]="loading()" (click)="cancelTwoFactor()">
+              Back
+            </button>
+          </form>
+          } @else {
           <form class="auth-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
             @if (mode() === 'register') {
               <div class="field">
@@ -265,8 +297,9 @@ const PENDING_VERIFY_KEY = 'cloudbase.pendingVerificationEmail';
           </button>
             }
         </form>
+          }
 
-          <p class="auth-switch muted">
+          <p class="auth-switch muted" [hidden]="!!twoFactorToken()">
             @if (mode() === 'login') {
               New here?
               <button type="button" class="auth-link" (click)="setMode('register')">Create account</button>
@@ -307,6 +340,11 @@ export class AuthPageComponent implements OnInit {
   readonly mode = signal<AuthMode>('login');
   readonly loading = signal(false);
   readonly feedback = signal<{ kind: 'success' | 'error'; text: string } | null>(null);
+  /** Set after a correct password on an account with two-step sign-in: the code step is showing. */
+  readonly twoFactorToken = signal<string | null>(null);
+  readonly twoFactorCode = new FormControl('', { nonNullable: true });
+  /** Its own group, so Angular handles the submit (a bare <form> would reload the page). */
+  readonly twoFactorForm = new FormGroup({ code: this.twoFactorCode });
   readonly submitted = signal(false);
   readonly resetToken = signal('');
   readonly showPassword = signal(false);
@@ -675,6 +713,13 @@ export class AuthPageComponent implements OnInit {
       )
       .subscribe({
         next: (response) => {
+          if (response.twoFactorRequired && response.twoFactorToken) {
+            this.twoFactorToken.set(response.twoFactorToken);
+            this.twoFactorCode.setValue('');
+            this.feedback.set(null);
+            setTimeout(() => document.getElementById('auth-2fa')?.focus(), 0);
+            return;
+          }
           this.feedback.set({ kind: 'success', text: response.message });
           if (response.token) {
             const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
@@ -703,6 +748,40 @@ export class AuthPageComponent implements OnInit {
           this.feedback.set({ kind: 'error', text: this.readError(err) });
         }
       });
+  }
+
+  submitTwoFactor(): void {
+    const token = this.twoFactorToken();
+    const code = this.twoFactorCode.value.trim();
+    if (!token || !code || this.loading()) return;
+    this.loading.set(true);
+    this.feedback.set(null);
+    this.auth.loginTwoFactor(token, code)
+      .pipe(takeUntilDestroyed(this.destroyRef), finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: response => {
+          this.feedback.set({ kind: 'success', text: response.message });
+          const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+          const target = returnUrl && isSafeReturnUrl(returnUrl)
+            ? returnUrl
+            : response.user.role === 'ADMIN' ? '/admin' : '/dashboard';
+          window.setTimeout(() => this.router.navigateByUrl(target), 400);
+        },
+        error: err => {
+          const text = this.readError(err);
+          this.twoFactorCode.setValue('');
+          if (err?.status === 401 && /timed out/i.test(text)) {
+            this.twoFactorToken.set(null); // back to the password step
+          }
+          this.feedback.set({ kind: 'error', text });
+        }
+      });
+  }
+
+  cancelTwoFactor(): void {
+    this.twoFactorToken.set(null);
+    this.twoFactorCode.setValue('');
+    this.feedback.set(null);
   }
 
   private applyMode(mode: AuthMode, navigate: boolean): void {

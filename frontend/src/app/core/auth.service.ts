@@ -6,6 +6,8 @@ import { Observable, of, shareReplay, throwError } from 'rxjs';
 import { catchError, finalize, map, tap } from 'rxjs/operators';
 import {
   AuthResponse,
+  TwoFactorEnabled,
+  TwoFactorSetup,
   GitHubConnection,
   GitHubRepo,
   InAppNotification,
@@ -147,8 +149,36 @@ export class AuthService {
   login(payload: { email: string; password: string }): Observable<AuthResponse> {
     return this.http.post<AuthResponse>(`${this.apiBase}/auth/login`, payload).pipe(
       map(res => this.normalizeAuthResponse(res)),
-      tap(result => this.persistSession(result)),
+      // With two-step sign-in on, nothing is stored until the code step succeeds.
+      tap(result => { if (!result.twoFactorRequired) this.persistSession(result); }),
       catchError(err => throwError(() => err))
+    );
+  }
+
+  /** Second sign-in step: the authenticator (or recovery) code with the password step's token. */
+  loginTwoFactor(twoFactorToken: string, code: string): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${this.apiBase}/auth/login/two-factor`, { twoFactorToken, code }).pipe(
+      map(res => this.normalizeAuthResponse(res)),
+      tap(result => this.persistSession(result))
+    );
+  }
+
+  twoFactorSetup(): Observable<TwoFactorSetup> {
+    return this.http.post<TwoFactorSetup>(`${this.apiBase}/auth/two-factor/setup`, {});
+  }
+
+  /** Turns it on; the server ends every other session and hands this browser a new one. */
+  twoFactorEnable(code: string): Observable<string[]> {
+    return this.http.post<TwoFactorEnabled>(`${this.apiBase}/auth/two-factor/enable`, { code }).pipe(
+      tap(res => this.persistSession(this.normalizeAuthResponse(res.session))),
+      map(res => res.recoveryCodes)
+    );
+  }
+
+  twoFactorDisable(password: string, code: string): Observable<UserAccount> {
+    return this.http.post<UserAccount>(`${this.apiBase}/auth/two-factor/disable`, { password, code }).pipe(
+      map(u => this.normalizeUser(u)),
+      tap(user => this.persistUser(user))
     );
   }
 
@@ -522,7 +552,8 @@ export class AuthService {
     return {
       ...res,
       token: res.token ?? '',
-      user: this.normalizeUser(res.user)
+      // A two-step challenge carries no user yet.
+      user: res.user ? this.normalizeUser(res.user) : res.user
     };
   }
 
