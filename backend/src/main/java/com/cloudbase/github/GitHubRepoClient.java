@@ -63,17 +63,35 @@ public class GitHubRepoClient {
         if (u.endsWith("/")) {
             u = u.substring(0, u.length() - 1);
         }
-        int idx = u.toLowerCase(Locale.ROOT).indexOf("github.com/");
-        if (idx < 0) {
-            throw GitHubOAuthException.badRequest("bad_repo", "Only GitHub repositories are supported");
+        // The host must be github.com itself (not "notgithub.com/..." or "evil.com/?github.com/..."), and owner and
+        // repository must be GitHub names: they go into API paths called with the user's token, so "..", "%2e" or
+        // extra segments must never reach a URL.
+        java.util.regex.Matcher m = GITHUB_URL.matcher(u);
+        if (!m.matches()) {
+            throw GitHubOAuthException.badRequest("bad_repo",
+                    "Enter a GitHub repository like https://github.com/owner/repo");
         }
-        String path = u.substring(idx + "github.com/".length());
-        String[] parts = path.split("/");
-        if (parts.length < 2 || !StringUtils.hasText(parts[0]) || !StringUtils.hasText(parts[1])) {
+        String owner = m.group(1);
+        String repo = m.group(2);
+        if (repo.equals(".") || repo.equals("..")) {
             throw GitHubOAuthException.badRequest("bad_repo", "Could not parse owner/repo from URL");
         }
-        return new OwnerRepo(parts[0], parts[1]);
+        return new OwnerRepo(owner, repo);
     }
+
+    /**
+     * The one stored form, https://github.com/owner/repo: webhook deliveries are matched against it, so a service
+     * saved as "owner/repo" or with "/tree/main" still deploys on push.
+     */
+    public static String canonicalUrl(String repositoryUrl) {
+        OwnerRepo or = parseOwnerRepo(repositoryUrl);
+        return "https://github.com/" + or.owner() + "/" + or.repo();
+    }
+
+    /** https://github.com/owner/repo, optionally with a trailing /tree/branch or similar path the UI may paste. */
+    private static final java.util.regex.Pattern GITHUB_URL = java.util.regex.Pattern.compile(
+            "^(?:(?:https?://)?(?:www\\.)?github\\.com/)?([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100})(?:/[^?#]*)?(?:[?#].*)?$",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
 
     /**
      * Whether the token's user may push to the repository, as GitHub reports it in {@code permissions.push}

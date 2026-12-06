@@ -287,6 +287,7 @@ public class ProjectServiceImpl implements ProjectService {
                 : new HashMap<>();
         if (request.sourceType() == ServiceSourceType.GITHUB) {
             rejectManagedGitHubFields(details);
+            canonicalizeRepository(request.sourceType(), details, details);
             // Refuse before anything is stored or provisioned: no service may bind a repository its owner cannot push to.
             ciBootstrapService.assertCanPush(serviceOwner(project), String.valueOf(details.getOrDefault("repositoryUrl", "")));
         }
@@ -1276,6 +1277,7 @@ public class ProjectServiceImpl implements ProjectService {
                     : new HashMap<>();
             Map<String, Object> details = new HashMap<>(previousDetails);
             details.putAll(request.sourceDetails());
+            canonicalizeRepository(service.getSourceType(), details, request.sourceDetails());
             validateImageDetails(details);
 
             // Database engine, internal port, host name and schema name are immutable after create.
@@ -1415,6 +1417,16 @@ public class ProjectServiceImpl implements ProjectService {
     private UserEntity serviceOwner(ProjectEntity project) {
         return userRepository.findById(project.getOwnerId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Service owner not found"));
+    }
+
+    /** Stores the repository as https://github.com/owner/repo (what webhook deliveries are matched against). */
+    private static void canonicalizeRepository(ServiceSourceType type, Map<String, Object> details, Map<String, Object> submitted) {
+        if (type != ServiceSourceType.GITHUB || submitted == null || submitted.get("repositoryUrl") == null) return;
+        try {
+            details.put("repositoryUrl", com.cloudbase.github.GitHubRepoClient.canonicalUrl(String.valueOf(submitted.get("repositoryUrl"))));
+        } catch (com.cloudbase.github.GitHubOAuthException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a GitHub repository like https://github.com/owner/repo");
+        }
     }
 
     private static void rejectManagedGitHubFields(Map<String, Object> details) {
