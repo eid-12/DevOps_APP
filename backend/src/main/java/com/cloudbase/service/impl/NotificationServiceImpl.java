@@ -19,9 +19,12 @@ import java.util.UUID;
 public class NotificationServiceImpl implements NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final org.springframework.messaging.simp.SimpMessagingTemplate messaging;
 
-    public NotificationServiceImpl(NotificationRepository notificationRepository) {
+    public NotificationServiceImpl(NotificationRepository notificationRepository,
+                                   org.springframework.messaging.simp.SimpMessagingTemplate messaging) {
         this.notificationRepository = notificationRepository;
+        this.messaging = messaging;
     }
 
     @Override
@@ -66,6 +69,33 @@ public class NotificationServiceImpl implements NotificationService {
                 .read(false)
                 .build();
         notificationRepository.save(n);
+        pingAfterCommit(userId);
+    }
+
+    /**
+     * Tells the owner's open pages that their inbox changed, so the bell updates at once instead of on its next poll.
+     * The event carries no content (the page reads the inbox over the authenticated API) and is sent only after the
+     * notification is committed, so the read that follows finds it.
+     */
+    private void pingAfterCommit(String userId) {
+        Runnable ping = () -> {
+            try {
+                messaging.convertAndSend("/topic/users/" + userId, Map.of("inbox", "changed"));
+            } catch (RuntimeException e) {
+                // live updates are a convenience; the bell still polls
+            }
+        };
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            ping.run();
+                        }
+                    });
+        } else {
+            ping.run();
+        }
     }
 
     private Map<String, Object> toMap(NotificationEntity n) {

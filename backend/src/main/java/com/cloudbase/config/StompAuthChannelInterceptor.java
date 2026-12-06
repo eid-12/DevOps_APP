@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
 public class StompAuthChannelInterceptor implements ChannelInterceptor {
 
     /** deployments/logs are per service; services carries the status of every service in one project. */
-    private static final Pattern TOPIC = Pattern.compile("^/topic/(deployments|logs|services)/([A-Za-z0-9_-]+)$");
+    private static final Pattern TOPIC = Pattern.compile("^/topic/(deployments|logs|services|users)/([A-Za-z0-9_-]+)$");
 
     private final JwtService jwtService;
     private final UserRepository userRepository;
@@ -149,6 +149,13 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             throw new IllegalArgumentException("Invalid subscription");
         }
         String id = match.group(2);
+        if ("users".equals(match.group(1))) {
+            // A personal inbox channel: its owner only, admins included in that rule.
+            if (!user.getId().equals(id)) {
+                throw new IllegalArgumentException("Invalid subscription");
+            }
+            return;
+        }
         String ownerId;
         if ("services".equals(match.group(1))) {
             ownerId = projectRepository.findById(id).map(com.cloudbase.entity.ProjectEntity::getOwnerId).orElse(null);

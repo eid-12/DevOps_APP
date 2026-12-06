@@ -121,6 +121,21 @@ class StompOutboundGuardTest {
     }
 
     @Test
+    void theInboxChannelIsItsOwnersOnly() {
+        stomp(StompCommand.CONNECT);
+        Message<?> own = delivery("/topic/users/u1");
+        assertSame(own, interceptor.guardOutbound(own));
+        assertEquals(StompCommand.ERROR, StompHeaderAccessor.wrap(interceptor.guardOutbound(delivery("/topic/users/u2"))).getCommand());
+    }
+
+    @Test
+    void evenAnAdminCannotListenToAnotherUsersInbox() {
+        owner.setRole(UserRole.ADMIN);
+        stomp(StompCommand.CONNECT);
+        assertEquals(StompCommand.ERROR, StompHeaderAccessor.wrap(interceptor.guardOutbound(delivery("/topic/users/u2"))).getCommand());
+    }
+
+    @Test
     void subscribingToSomeoneElsesProjectIsRefused() {
         stomp(StompCommand.CONNECT);
         StompHeaderAccessor a = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);

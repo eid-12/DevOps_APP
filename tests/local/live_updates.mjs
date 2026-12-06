@@ -40,7 +40,8 @@ await call('POST', '/api/auth/register', null, { name: 'Other User', email: 'oth
 const other = (await call('GET', '/api/admin/users', admin)).data.find(u => u.email === 'other@lab.test');
 await call('POST', `/api/admin/users/${other.id}/verify-email`, admin);
 await call('PATCH', `/api/admin/users/${other.id}/deployment-access`, admin, { enabled: true });
-const userTok = (await call('POST', '/api/auth/login', null, { email: 'other@lab.test', password: 'Other-User-Pass!2' })).data.token;
+const userLogin = (await call('POST', '/api/auth/login', null, { email: 'other@lab.test', password: 'Other-User-Pass!2' })).data;
+const userTok = userLogin.token;
 check('second user signs in', !!userTok);
 
 const p1 = (await call('POST', '/api/projects', admin, { name: 'live-admin', description: '' })).data;
@@ -56,6 +57,7 @@ const u = stomp(userTok);
 await u.ready;
 check('user connects with their session', u.frames.includes('CONNECTED'));
 u.sub('s1', `/topic/services/${p2.id}`);
+u.sub('n1', `/topic/users/${userLogin.user.id}`);
 await sleep(500);
 const svc = (await call('POST', `/api/projects/${p2.id}/services`, userTok, { name: 'web', sourceType: 'DOCKER', sourceDetails: { imageName: 'nginx', imageTag: '1.27-alpine', containerPort: 80 }, quota: { memoryMb: 128, cpuMilli: 100, storageGb: 0 } })).data;
 u.sub('d1', `/topic/deployments/${svc.id}`);
@@ -70,6 +72,8 @@ check('service status changes arrive live', statuses.length > 0 && statuses.ever
 check('deployment progress arrives live, to its final state', deploys.some(d => /^(FAILED|SUCCESS)\//.test(d)), deploys);
 check('events are about this service only', u.messages.every(m => (m.body.serviceId ?? svc.id) === svc.id), u.messages.slice(0, 3));
 check('still connected after the events', !u.closed);
+for (let i = 0; i < 20 && !u.messages.some(m => m.sub === 'n1'); i++) await sleep(500);
+check('the inbox ping arrives when a notification is created, with no content', u.messages.some(m => m.sub === 'n1' && m.body.inbox === 'changed' && Object.keys(m.body).length === 1), u.messages.filter(m => m.sub === 'n1'));
 
 // 3. The user cannot listen to the admin's project or service.
 const spy = stomp(userTok);
@@ -77,6 +81,12 @@ await spy.ready;
 spy.sub('x', `/topic/services/${p1.id}`);
 for (let i = 0; i < 10 && !spy.closed; i++) await sleep(300);
 check("someone else's project is refused (connection closed)", spy.frames.includes('ERROR') && spy.closed, spy.frames);
+const spyInbox = stomp(userTok);
+await spyInbox.ready;
+const adminId = (await call('GET', '/api/auth/me', admin)).data.id;
+spyInbox.sub('w', `/topic/users/${adminId}`); // a real account, not this user
+for (let i = 0; i < 10 && !spyInbox.closed; i++) await sleep(300);
+check("another user's inbox channel is refused", spyInbox.frames.includes('ERROR'), spyInbox.frames);
 const spy2 = stomp(userTok);
 await spy2.ready;
 spy2.sub('y', '/topic/services/does-not-exist');

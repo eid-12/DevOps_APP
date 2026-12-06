@@ -1,6 +1,8 @@
 import { Component, HostListener, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { RealtimeService } from '../core/realtime.service';
 import { AuthService } from '../core/auth.service';
 import { InAppNotification } from '../core/models';
 import { TimeAgoPipe } from './pipes/time-ago.pipe';
@@ -57,6 +59,9 @@ export class NotificationBellComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private timer: ReturnType<typeof setInterval> | null = null;
+  private readonly realtime = inject(RealtimeService);
+  private live: Subscription | null = null;
+  private lastPoll = 0;
 
   readonly open = signal(false);
   readonly items = signal<InAppNotification[]>([]);
@@ -64,11 +69,21 @@ export class NotificationBellComponent implements OnInit, OnDestroy {
 
   ngOnInit() {
     this.refresh();
-    this.timer = setInterval(() => this.refresh(), 30000);
+    // New notifications are pushed on the user's own channel; polling is the fallback (every 30 s while the live
+    // connection is down, every 2 min while it is up).
+    const me = this.auth.user();
+    if (me?.id && !this.auth.isAdmin()) {
+      this.live = this.realtime.watch<unknown>(`/topic/users/${me.id}`).subscribe(() => this.refresh());
+    }
+    this.timer = setInterval(() => {
+      const every = this.realtime.connected() ? 120000 : 30000;
+      if (Date.now() - this.lastPoll >= every - 1000) this.refresh();
+    }, 30000);
   }
 
   ngOnDestroy() {
     if (this.timer) clearInterval(this.timer);
+    this.live?.unsubscribe();
   }
 
   @HostListener('document:click')
@@ -82,6 +97,7 @@ export class NotificationBellComponent implements OnInit, OnDestroy {
   }
 
   refresh() {
+    this.lastPoll = Date.now();
     if (!this.auth.isAuthenticated() || this.auth.isAdmin()) {
       this.items.set([]);
       this.unread.set(0);
