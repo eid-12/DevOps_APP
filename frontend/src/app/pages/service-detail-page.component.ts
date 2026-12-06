@@ -2,6 +2,7 @@ import {
   AfterViewChecked,
   Component,
   DestroyRef,
+  effect,
   ElementRef,
   OnDestroy,
   OnInit,
@@ -15,6 +16,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { debounceTime, finalize } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Title } from '@angular/platform-browser';
 import { DeploymentEvent, RealtimeService, ServiceStatusEvent } from '../core/realtime.service';
 import { AuthService } from '../core/auth.service';
 import { friendlyApiMessage } from '../core/friendly-error';
@@ -1198,6 +1200,18 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
   readonly deployments = signal<Deployment[]>([]);
   readonly realtime = inject(RealtimeService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly pageTitle = inject(Title);
+  /** The tab title follows the deploy, so a deploy can be watched from another tab (as on hosting dashboards). */
+  private readonly titleFollowsStatus = effect(() => {
+    const s = this.service();
+    if (!s) return;
+    const state: Partial<Record<string, string>> = {
+      PENDING: 'Queued', BUILDING: 'Building…', DEPLOYING: 'Deploying…', RUNNING: 'Live',
+      FAILED: 'Failed', CRASHED: 'Crashed', STOPPED: 'Stopped'
+    };
+    const label = state[s.status];
+    this.pageTitle.setTitle(`${label ? label + ' · ' : ''}${s.name} · CloudBase`);
+  });
   readonly logs = signal<ServiceLogLine[]>([]);
   readonly termLines = signal<TerminalLine[]>([]);
   readonly loading = signal(true);
