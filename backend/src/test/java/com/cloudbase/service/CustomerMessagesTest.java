@@ -33,6 +33,16 @@ class CustomerMessagesTest {
     }
 
     @Test
+    void aRegistryThatDoesNotAnswerIsNamed() {
+        for (String raw : List.of(
+                "Portainer stack create failed (500): {\"details\":\"failed to resolve reference \\\"docker.io/library/nginx:1\\\": failed to do request: Head \\\"https://registry-1.docker.io/v2/library/nginx/manifests/1\\\": dial tcp: i/o timeout\"}",
+                "Get \"https://registry-1.docker.io/v2/\": context deadline exceeded",
+                "Get \"https://registry-1.docker.io/v2/\": net/http: TLS handshake timeout")) {
+            assertEquals(CustomerMessages.REGISTRY_UNREACHABLE, CustomerMessages.deployFailure(raw), raw);
+        }
+    }
+
+    @Test
     void theOwnersAppIsNotReportedAsOurOutage() {
         assertEquals(CustomerMessages.APP_NOT_ANSWERING, CustomerMessages.deployFailure("App not reachable yet (HTTP 502)"));
         assertEquals(CustomerMessages.APP_NOT_ANSWERING, CustomerMessages.deployFailure("App response empty - not reachable yet"));

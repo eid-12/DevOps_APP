@@ -29,6 +29,8 @@ Later `git push` on that repo repeats 3–8. The Mini PC does not compile their 
 
 No GitHub workflow. I take the image reference they typed, generate compose, Portainer pull, NPM host. Same quotas and network.
 
+A registry that does not answer, or breaks off a download, is tried three times before the deploy fails (`RegistryTrouble`); "no such image" fails at once.
+
 ## Database path
 
 Separate container, credentials generated, connection string shown in the UI. Type and port stay locked after create.

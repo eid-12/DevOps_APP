@@ -88,6 +88,10 @@ def ip_of(container, network=None):
     return nets[network]['IPAddress'] if network else {n: v['IPAddress'] for n, v in nets.items()}
 
 
+# More than one: some networks block a public resolver.
+PUBLIC_ADDRESSES = ('1.1.1.1', '8.8.8.8', '9.9.9.9')
+
+
 def tcp(src, host, port, wait=2):
     return subprocess.run(['docker', 'exec', src, 'sh', '-c', f'nc -z -w {wait} {host} {port}'], capture_output=True,
                           timeout=30).returncode == 0
@@ -241,7 +245,7 @@ def isolation_checks(stage, tenants):
         check(f'[{stage}] {me["tag"]} public hostname routes through NPM and the edge to its own app',
               public(me['host']) == f"tenant-{me['tag']}", public(me['host'])[:80])
         check(f'[{stage}] {me["tag"]} app reaches its own database', tcp(a, me['db'], 5432))
-        check(f'[{stage}] {me["tag"]} keeps internet egress', tcp(a, '1.1.1.1', 443, 4))
+        check(f'[{stage}] {me["tag"]} keeps internet egress', any(tcp(a, address, 443, 4) for address in PUBLIC_ADDRESSES))
         targets = {'NPM admin :81': ('nginx-proxy', 81), 'NPM :80': ('nginx-proxy', 80), 'Portainer :9000': (RUN + '-portainer', 9000),
                    'platform DB :5432': (RUN + '-db', 5432), 'API :8080': (RUN + '-api', 8080),
                    'isolation canary :80': ('cloudbase-guard-canary', 80),
@@ -457,6 +461,10 @@ def main():
             mark_apps(tenants)
             isolation_checks('after docker restart', tenants)
     finally:
+        if not all(results) or sys.exc_info()[0]:  # the API's own words about it, gone after the cleanup
+            for line in docker('logs', RUN + '-api', check_rc=False).splitlines():
+                if ' WARN ' in line or ' ERROR ' in line:
+                    print('API ' + line[:600])
         cleanup(tenants)
     print(f'{sum(results)}/{len(results)} real-stack isolation checks passed')
     return 0 if results and all(results) else 1

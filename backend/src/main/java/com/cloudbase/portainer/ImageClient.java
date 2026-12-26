@@ -83,8 +83,9 @@ public class ImageClient {
                 .defaultIfEmpty("")
                 .flatMap(answer -> {
                     String error = pullError(answer);
-                    return error == null ? Mono.empty() : Mono.error(new IllegalStateException(error));
-                });
+                    return error == null ? Mono.<Void>empty() : Mono.<Void>error(new IllegalStateException(error));
+                })
+                .retryWhen(RegistryTrouble.retry(StackClient.REGISTRY_WAIT));
     }
 
     /** Docker answers 200 even when a pull fails and says so in the stream: its first error, or null on success. */

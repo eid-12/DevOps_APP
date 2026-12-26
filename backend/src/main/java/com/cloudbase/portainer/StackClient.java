@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,7 @@ public class StackClient {
     private static final ParameterizedTypeReference<List<PortainerStack>> STACKS = new ParameterizedTypeReference<>() {
     };
     private static final int MAX_ERROR = 400;
+    static final Duration REGISTRY_WAIT = Duration.ofSeconds(5);
 
     private final PortainerConnection portainer;
 
@@ -67,12 +69,10 @@ public class StackClient {
         Mono<PortainerStack> byName = Mono.defer(() -> findByName(name)
                 .flatMap(found -> update(found.id(), compose, env, pullImage))
                 .switchIfEmpty(Mono.defer(() -> create(name, compose, env))));
-        if (knownId == null) {
-            return byName;
-        }
         // A stack someone removed in Portainer is simply created again.
-        return update(knownId, compose, env, pullImage)
+        Mono<PortainerStack> attempt = knownId == null ? byName : update(knownId, compose, env, pullImage)
                 .onErrorResume(StackException.class, e -> e.status == 404 ? byName : Mono.error(e));
+        return attempt.retryWhen(RegistryTrouble.retry(REGISTRY_WAIT));
     }
 
     private Mono<PortainerStack> create(String name, String compose, List<Map<String, String>> env) {

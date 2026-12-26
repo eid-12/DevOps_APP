@@ -1,5 +1,7 @@
 package com.cloudbase.service;
 
+import com.cloudbase.portainer.RegistryTrouble;
+
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -17,6 +19,9 @@ public final class CustomerMessages {
     static final String IMAGE_NOT_FOUND =
             "The image could not be downloaded. Check the image name and tag, and that the image is public "
                     + "(for GitHub services, that the build in GitHub Actions finished).";
+    static final String REGISTRY_UNREACHABLE =
+            "The registry that holds your image could not be reached, even after several tries. Try Redeploy in a few "
+                    + "minutes; if it keeps failing, check the image name.";
     static final String PLATFORM_FAILED =
             "The deploy failed on our side while starting your service. Try Redeploy; if it keeps failing, "
                     + "contact support with the deployment id.";
@@ -66,6 +71,7 @@ public final class CustomerMessages {
             return "Your service stopped right after starting" + (code != null ? " (exit code " + code + ")" : "")
                     + ". Open Logs to see what it printed, fix it, then Redeploy.";
         }
+        if (RegistryTrouble.in(checked)) return REGISTRY_UNREACHABLE;
         if (IMAGE.matcher(lower).find()) return IMAGE_NOT_FOUND;
         if (UNREACHABLE.matcher(lower).find()) return PLATFORM_UNREACHABLE;
         // Messages CloudBase wrote for the owner pass through, without any "Details: <raw>" tail.
