@@ -40,7 +40,7 @@ The browser never talks to Portainer or NPM; the API does.
 | Part | Technology | Details |
 |------|------------|---------|
 | UI | Angular 21, PrimeNG 21, SCSS; nginx on port 3000 in production | [frontend/stack.md](frontend/stack.md), [frontend/product.md](frontend/product.md) |
-| API | Spring Boot 3.3 (Java 17), JWT, JPA, Flyway | [backend/stack.md](backend/stack.md), [backend/api.md](backend/api.md) |
+| API | Spring Boot 3.5 (Java 17), JWT, JPA, Flyway | [backend/stack.md](backend/stack.md), [backend/api.md](backend/api.md) |
 | Database | PostgreSQL 16; migrations in `backend/src/main/resources/db/migration/` | [backend/database.md](backend/database.md) |
 
 Hosting credentials (Portainer, NPM, GitHub, Docker Hub) come from the stack's environment and can be overridden from Admin → Hosting without rebuilding the image.

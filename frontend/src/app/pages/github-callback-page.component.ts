@@ -13,22 +13,22 @@ import { GitHubOAuthService } from '../core/github-oauth.service';
   standalone: true,
   imports: [CommonModule],
   template: `
-<div class="page railway-page">
+<div class="page">
   <div class="container github-callback">
     <section class="panel svc-panel">
-      <h1 class="railway-page-title github-callback-title">GitHub</h1>
+      <h1 class="page-title github-callback-title">GitHub</h1>
 
       @if (status() === 'working') {
         <p class="muted">Exchanging authorization code…</p>
       }
 
       @if (status() === 'ok') {
-        <div class="pill pill-green railway-alert">Connected as &#64;{{ login() }}</div>
+        <div class="pill pill-green notice">Connected as &#64;{{ login() }}</div>
         <p class="muted u-text-13 u-mt-12 u-mb-12">Opening Account…</p>
       }
 
       @if (status() === 'error') {
-        <div class="pill pill-red railway-alert">{{ error() }}</div>
+        <div class="pill pill-red notice">{{ error() }}</div>
         <div class="modal-actions u-mt-16">
           <button type="button" class="btn btn-ghost" (click)="goAccount()">Back to Account</button>
         </div>

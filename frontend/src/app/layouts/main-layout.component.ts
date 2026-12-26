@@ -5,7 +5,6 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs/operators';
 import { AuthService } from '../core/auth.service';
 import { DeployNotifierService } from '../core/deploy-notifier.service';
-import { IconComponent } from '../shared/icon.component';
 import { NotificationBellComponent } from '../shared/notification-bell.component';
 import { HasRoleDirective } from '../shared/directives/has-role.directive';
 import { PressableDirective } from '../shared/directives/pressable.directive';
@@ -23,7 +22,6 @@ import { PressableDirective } from '../shared/directives/pressable.directive';
     RouterOutlet,
     RouterLink,
     RouterLinkActive,
-    IconComponent,
     NotificationBellComponent,
     HasRoleDirective,
     PressableDirective
@@ -33,10 +31,7 @@ import { PressableDirective } from '../shared/directives/pressable.directive';
     <header class="navbar" [class.public-home-header]="locale.isHome()">
       <div class="container navbar-inner">
         <a [routerLink]="auth.isAuthenticated() ? '/dashboard' : '/'" class="navbar-brand" appPressable
-           (click)="closeMenu()" [attr.aria-label]="copy().homeLabel">
-          <app-icon name="cloud" tone="violet" size="sm"></app-icon>
-          CloudBase
-        </a>
+           (click)="closeMenu()" [attr.aria-label]="copy().homeLabel">CloudBase</a>
 
         <button
           type="button"
@@ -57,7 +52,7 @@ import { PressableDirective } from '../shared/directives/pressable.directive';
               <a routerLink="/dashboard" routerLinkActive="active" ariaCurrentWhenActive="page" class="nav-link" (click)="closeMenu()">Projects</a>
               <a routerLink="/billing" routerLinkActive="active" ariaCurrentWhenActive="page" class="nav-link" (click)="closeMenu()">Usage</a>
               <a routerLink="/help" routerLinkActive="active" ariaCurrentWhenActive="page" class="nav-link" (click)="closeMenu()">Help</a>
-              <a *appHasRole="'ADMIN'" routerLink="/admin" routerLinkActive="active" ariaCurrentWhenActive="page" class="nav-link nav-link-admin" (click)="closeMenu()">Admin</a>
+              <a *appHasRole="'ADMIN'" routerLink="/admin" routerLinkActive="active" ariaCurrentWhenActive="page" class="nav-link" (click)="closeMenu()">Admin</a>
             </ng-container>
           </nav>
 
@@ -89,21 +84,17 @@ import { PressableDirective } from '../shared/directives/pressable.directive';
         <span class="footer-copy">{{ copy().footer }}</span>
         <div *appHasRole="'GUEST'" id="contact" class="footer-contact">
           <a class="footer-contact-link" [href]="'mailto:' + contactEmail">
-            <app-icon name="mail" tone="sky" size="sm"></app-icon>
             {{ contactEmail }}
           </a>
           <a class="footer-contact-link" [href]="linkedInUrl" target="_blank" rel="noopener noreferrer">
-            <app-icon name="linkedin" tone="indigo" size="sm"></app-icon>
             Eid Rawaf
           </a>
         </div>
         <div *appHasRole="'USER'" id="contact-user" class="footer-contact">
           <a class="footer-contact-link" [href]="'mailto:' + contactEmail">
-            <app-icon name="mail" tone="sky" size="sm"></app-icon>
             {{ contactEmail }}
           </a>
           <a class="footer-contact-link" [href]="linkedInUrl" target="_blank" rel="noopener noreferrer">
-            <app-icon name="linkedin" tone="indigo" size="sm"></app-icon>
             Eid Rawaf
           </a>
         </div>

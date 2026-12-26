@@ -9,9 +9,9 @@ Angular SPA (`frontend/`). Screens and journeys: [product.md](product.md). Backe
 | Framework | Angular **21.2.25** (Node 22 builds) |
 | Language | TypeScript **5.9.3** |
 | Build | `@angular/build` 21.2.29 (esbuild/Vite `application` and `dev-server` builders); the webpack-based `@angular-devkit/build-angular` was dropped with its dev-server advisories |
-| UI | PrimeNG 21.1.10 + PrimeUIX themes 3.1.0; Lara indigo, dark scheme selected by `.cb-dark` on `html` |
+| UI | PrimeNG 21.1.10 + PrimeUIX themes 3.1.0; Lara restyled with our own colours in `main.ts` (one light look) |
 | Spinner | `ngx-spinner` 22.0.1 (npm registry) |
-| Font | Inter via `@fontsource-variable/inter` (OFL-1.1, self-hosted) |
+| Font | IBM Plex Sans, Condensed, Arabic and Mono via `@fontsource` (OFL-1.1, self-hosted; `styles/fonts.css`) |
 | Streams | RxJS **7.8** |
 | Local serve | `ng serve` on `:4200`, proxy `/api` and `/ws` → `:8080` (`proxy.conf.json`) |
 | Production | nginx image, listen **3000** |
@@ -32,6 +32,27 @@ There is no NgRx. App state is services + interceptors (`frontend/src/app/core/`
 | GitHub | `github-oauth.service.ts` | Browser OAuth; secret stays on the API |
 
 The SPA always talks to the Spring Boot API (`apiBaseUrl`); there is no offline/mock mode.
+
+## Look and styles
+
+Charcoal on warm stone, straight edges, ruled lines instead of cards. Clay orange marks what can be acted on
+(primary button, current tab) and nothing else; green, blue, ochre and red only report a state. Colours, fonts and
+the radius are CSS variables in `_tokens.scss`: change them there, never in a component.
+
+| File in `src/styles/` | Holds |
+|------|-------|
+| `_tokens.scss` | Colours, fonts, radius, and the dark `screen` mixin for logs and the terminal |
+| `_base.scss` | Page defaults, focus ring, reduced motion |
+| `_controls.scss` | Buttons, state labels, forms, tabs, dialogs, empty states |
+| `_shell.scss` | Page heading, top bar, footer |
+| `_home.scss` | Public homepage (English and Arabic) |
+| `_projects.scss` | Projects list, service rows, first steps, sign-in |
+| `_service.scss` | Service tabs, variables, account, admin, help |
+| `_widgets.scss` | Pickers, tables, notifications, PrimeNG selects |
+| `_utilities.scss` | Spacing and layout helpers |
+
+The interface is English. Arabic exists for search: the metadata and the `/ar/` page, written by
+`scripts/localize-home.mjs` from `core/public-home.json`.
 
 ## Live updates
 

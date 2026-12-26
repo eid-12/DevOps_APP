@@ -1,8 +1,9 @@
 @use 'tokens';
-@use 'mixins';
 @use 'base';
-@use 'ui';
-@use 'responsive';
-@use 'pages';
-@use 'overrides';
+@use 'controls';
+@use 'shell';
+@use 'home';
+@use 'projects';
+@use 'service';
+@use 'widgets';
 @use 'utilities';

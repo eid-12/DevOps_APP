@@ -9,16 +9,16 @@ import { PlanInfo, UsageSummary } from '../core/models';
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: `
-<div class="page railway-page">
+<div class="page">
   <div class="container account-wrap">
-    <header class="railway-topbar">
+    <header class="page-top">
       <div>
-        <h1 class="railway-page-title">Usage &amp; plan</h1>
-        <p class="railway-page-sub">Free plan usage and limits</p>
+        <h1 class="page-title">Usage &amp; plan</h1>
+        <p class="page-sub">What you use now, and how much you can use</p>
       </div>
-      <div class="railway-topbar-actions">
+      <div class="page-actions">
         <a routerLink="/account" class="btn btn-ghost btn-sm">Account</a>
-        <a routerLink="/dashboard" class="btn btn-ghost btn-sm">← Dashboard</a>
+        <a routerLink="/dashboard" class="btn btn-ghost btn-sm">Projects</a>
       </div>
     </header>
 
@@ -26,7 +26,6 @@ import { PlanInfo, UsageSummary } from '../core/models';
       <section class="panel svc-panel">
         <div class="svc-panel-head">
           <h3>Plan</h3>
-          <span class="pill pill-indigo">Free</span>
         </div>
 
         @if (plan(); as p) {
@@ -36,14 +35,13 @@ import { PlanInfo, UsageSummary } from '../core/models';
           </div>
 
           <ul class="plan-features">
-            <li><strong>{{ p.memoryMbLimit }} MB</strong> RAM pool (enforced)</li>
+            <li><strong>{{ p.memoryMbLimit }} MB</strong> memory</li>
             @if (usage()?.cpuMilliLimit) {
-              <li><strong>{{ cores(usage()!.cpuMilliLimit) }}</strong> CPU pool (enforced)</li>
+              <li><strong>{{ cores(usage()!.cpuMilliLimit) }}</strong> of CPU</li>
             }
-            <li><strong>{{ p.storageGbLimit }} GB</strong> storage (enforced)</li>
-            <li>Suggested: <strong>{{ p.projectsLimit }}</strong> projects, <strong>{{ p.servicesLimit }}</strong> services — not enforced</li>
-            <li>Deploys per month — not limited</li>
-            <li>Random cloudbase*.cloudbase.website URLs + custom domains</li>
+            <li><strong>{{ p.storageGbLimit }} GB</strong> storage</li>
+            <li>Unlimited projects, services and deploys</li>
+            <li>An HTTPS address for every app, and your own domains</li>
             <li>Community support</li>
           </ul>
 
@@ -81,7 +79,7 @@ import { PlanInfo, UsageSummary } from '../core/models';
             <div class="billing-usage-row">
               <div>
                 <span class="metric-label">CPU</span>
-                <strong>{{ u.cpuMilliUsed }}m / {{ u.cpuMilliLimit }}m</strong>
+                <strong>{{ u.cpuMilliUsed / 1000 }} / {{ cores(u.cpuMilliLimit) }}</strong>
               </div>
               <div class="meter"><span [style.width.%]="pct(u.cpuMilliUsed, u.cpuMilliLimit)"></span></div>
             </div>

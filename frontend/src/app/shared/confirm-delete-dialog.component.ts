@@ -20,7 +20,7 @@ import { FormsModule } from '@angular/forms';
       >
         <div class="modal-header">
           <h3 [id]="titleId">{{ title }}</h3>
-          <button type="button" class="btn btn-ghost btn-sm" aria-label="Close" (click)="cancel.emit()" [disabled]="busy">✕</button>
+          <button type="button" class="modal-close" aria-label="Close" (click)="cancel.emit()" [disabled]="busy">✕</button>
         </div>
 
         <p class="confirm-delete-warn">{{ warning }}</p>
@@ -44,7 +44,7 @@ import { FormsModule } from '@angular/forms';
         </div>
 
         @if (error) {
-          <div class="pill pill-red railway-alert u-mt-12">{{ error }}</div>
+          <div class="pill pill-red notice u-mt-12">{{ error }}</div>
         }
 
         <div class="modal-actions u-mt-18">
@@ -66,7 +66,7 @@ export class ConfirmDeleteDialogComponent {
   @Input({ required: true }) title = 'Delete';
   @Input({ required: true }) confirmName = '';
   @Input() warning =
-    'This permanently removes infrastructure in Portainer (stack, containers, volumes) and CloudBase records.';
+    'This permanently removes the containers, stored data and history. It cannot be undone.';
   @Input() confirmLabel = 'Delete permanently';
   @Input() busy = false;
   @Input() error: string | null = null;

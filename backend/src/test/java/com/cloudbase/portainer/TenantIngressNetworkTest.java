@@ -82,6 +82,31 @@ class TenantIngressNetworkTest {
                 "POST /api/endpoints/3/docker/networks/project-p1/connect"), calls);
     }
 
+    /** Two services of a new project deployed together: the slower one finds the network and the proxy already there. */
+    @Test
+    void losingTheRaceToAnotherDeployIsNotAFailure() {
+        int[] looks = {0};
+        PortainerClient c = client(call -> switch (call) {
+            case "GET /api/endpoints/3/docker/networks/project-p1" -> switch (looks[0]++) {
+                case 0 -> ClientResponse.create(HttpStatus.NOT_FOUND).build();
+                case 1 -> json(network());
+                default -> json(network("nginx-proxy"));
+            };
+            case "POST /api/endpoints/3/docker/networks/create" -> ClientResponse.create(HttpStatus.CONFLICT).build();
+            case "POST /api/endpoints/3/docker/networks/project-p1/connect" -> ClientResponse.create(HttpStatus.FORBIDDEN).build();
+            default -> ClientResponse.create(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        });
+        c.ensureProjectNetwork("project-p1", "nginx-proxy", true).block();
+        assertEquals(3, looks[0]);
+    }
+
+    @Test
+    void aProxyThatReallyCannotConnectStillFailsTheDeploy() {
+        PortainerClient c = client(call -> call.startsWith("GET") ? json(network())
+                : ClientResponse.create(HttpStatus.FORBIDDEN).build());
+        assertThrows(RuntimeException.class, () -> c.ensureProjectNetwork("project-p1", "nginx-proxy", true).block());
+    }
+
     @Test
     void readyNetworkNeedsNoChanges() {
         PortainerClient c = client(call -> json(network("nginx-proxy", "cb-svc-a", "cb-wt-svc-a")));

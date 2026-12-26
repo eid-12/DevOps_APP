@@ -9,7 +9,7 @@ A private PaaS running on a Mini PC: users create projects and services (a GitHu
 
 ```text
 .
-├── backend/                 Spring Boot 3.3 API (Java 17, Maven)
+├── backend/                 Spring Boot 3.5 API (Java 17, Maven)
 │   ├── Dockerfile
 │   ├── pom.xml
 │   └── src/

@@ -164,7 +164,7 @@ class DeploymentPipeline {
         ServiceEntity service = job.service();
         String deploymentId = job.deployment().getId();
 
-        building(deploymentId, "Compose file generated");
+        building(deploymentId, "Settings and variables prepared");
         if (!job.unresolved().isEmpty()) {
             building(deploymentId, "Warning: could not resolve " + String.join(", ", job.unresolved())
                     + ". Check the service name and key (deploy a database once to create its password).");
@@ -210,7 +210,7 @@ class DeploymentPipeline {
                 job.env(), service.getPortainerStackId(), ImageGate.stackShouldPull(service)).block(STACK_TIMEOUT);
         recorder.stackAccepted(service.getId(), deploymentId, stackId(stack));
         requireWanted(deploymentId, true);
-        deploying(deploymentId, "Stack accepted. Waiting for the container to become running…");
+        deploying(deploymentId, "Container created. Waiting for it to run…");
         String container = compose.resolveContainerName(service);
         portainer.waitUntilRunning(container, START_CHECKS, START_CHECK_DELAY_MS).block(START_TIMEOUT);
         // An app that crashes on start runs for a moment before Docker restarts it: look again before calling it running.

@@ -16,7 +16,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   let file = path.resolve('/frontend', '.' + decodeURIComponent(req.url.split('?')[0]));
-  if (!file.startsWith('/frontend/')) { res.writeHead(403); res.end(); return; }
+  if (file !== '/frontend' && !file.startsWith('/frontend/')) { res.writeHead(403); res.end(); return; }
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) file = '/frontend/index.html';
   res.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
   fs.createReadStream(file).pipe(res);

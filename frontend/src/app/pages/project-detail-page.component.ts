@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RealtimeService, ServiceStatusEvent } from '../core/realtime.service';
 import { ServiceStatus } from '../core/models';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../core/auth.service';
 import { friendlyApiMessage } from '../core/friendly-error';
@@ -30,7 +30,6 @@ import {
   slugifyServiceName
 } from '../shared/service-source.util';
 import { publicHost } from '../shared/public-host.util';
-import { TagModule } from 'primeng/tag';
 
 type AddServiceMode = 'github' | 'docker' | 'database' | null;
 
@@ -42,40 +41,31 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
   imports: [
     CommonModule,
     FormsModule,
+    RouterLink,
     CreatePickerComponent,
     EnvironmentSelectComponent,
     GithubRepoSelectComponent,
     DockerPresetSelectComponent,
     DatabaseTypeSelectComponent,
-    ConfirmDeleteDialogComponent,
-    TagModule
+    ConfirmDeleteDialogComponent
   ],
-  styleUrls: ['./project-detail-page.component.scss'],
   template: `
-<div class="page railway-page">
+<div class="page">
   <div class="container">
-    <header class="railway-topbar">
-      <div class="railway-topbar-left">
+    <header class="page-top">
+      <div>
         <button type="button" class="btn btn-ghost btn-sm back-btn" (click)="router.navigate(['/dashboard'])">
           ← Projects
         </button>
         <div>
-          <h1 class="railway-page-title">{{ project()?.name ?? (loading() ? '…' : 'Project') }}</h1>
-          @if (project()?.description) {
-            <p class="railway-page-sub">{{ project()?.description }}</p>
-          } @else if (project()) {
-            <p class="railway-page-sub flex align-items-center gap-2">
-              <p-tag
-                [value]="(project()?.environment || 'production') | uppercase"
-                [severity]="envSeverity(project()?.environment)"
-                styleClass="railway-env-tag"
-              />
-            </p>
+          <h1 class="page-title">{{ project()?.name ?? (loading() ? '…' : 'Project') }}</h1>
+          @if (project(); as p) {
+            <p class="page-sub">{{ p.description || ((p.environment || 'production') | titlecase) }}</p>
           }
         </div>
       </div>
 
-      <div class="railway-topbar-actions">
+      <div class="page-actions">
         <button
           type="button"
           class="btn btn-ghost"
@@ -85,39 +75,38 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
         >Settings</button>
         <button
           type="button"
-          class="btn btn-primary railway-new-btn"
+          class="btn btn-primary"
           (click)="openPicker()"
           [disabled]="!project() || adding() || !!addServiceBlockedReason()"
           [style.display]="!project() && !loading() ? 'none' : null"
           [title]="addServiceBlockedReason()"
-        >+ Add Service</button>
+        >Add service</button>
       </div>
     </header>
 
     @if (error() && project()) {
-      <div class="pill pill-red railway-alert">{{ error() }}</div>
+      <div class="pill pill-red notice">{{ error() }}</div>
     }
 
     @if (flash()) {
-      <div class="pill pill-green railway-alert">{{ flash() }}</div>
+      <div class="pill pill-green notice">{{ flash() }}</div>
     }
 
     @if (project()?.status === 'ARCHIVED') {
-      <div class="pill pill-amber railway-alert">
+      <div class="pill pill-amber notice">
         This project is archived. Restore it from Settings to manage services again.
       </div>
     }
 
     @if (project() && !canManage() && !loading()) {
-      <div class="pill pill-red railway-alert">
+      <div class="pill pill-red notice">
         Deploy access is locked. Adding, editing, deploying, stopping, and deleting services is blocked until an admin enables Deploy.
       </div>
     }
 
     @if (!project() && !loading()) {
       <!-- Load failed (unknown id, no access, API down): don't render a workspace that invites dead actions. -->
-      <div class="railway-empty panel" role="alert">
-        <div class="empty-icon">⬡</div>
+      <div class="empty panel" role="alert">
         <p>Project unavailable</p>
         <p class="empty-sub">{{ error() || 'This project does not exist or you no longer have access to it.' }}</p>
         <button type="button" class="btn btn-primary u-mt-16" (click)="router.navigate(['/dashboard'])">Back to projects</button>
@@ -134,7 +123,7 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
           <div>
             <h3>Shared variables</h3>
             <p class="muted u-text-13 u-mt-4">
-              Project-scoped keys inherited by selected services (Railway-style shared config).
+              Set a value once and use it in several services. Services get changes on their next deploy.
             </p>
           </div>
           <button
@@ -146,7 +135,7 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
         </div>
 
         @if (sharedError()) {
-          <div class="pill pill-red railway-alert">{{ sharedError() }}</div>
+          <div class="pill pill-red notice">{{ sharedError() }}</div>
         }
 
         @if (editingShared()) {
@@ -213,7 +202,7 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
         @if (sharedLoading()) {
           <p class="muted">Loading variables…</p>
         } @else if (!sharedVars().length && !editingShared()) {
-          <div class="railway-empty u-pad-empty">
+          <div class="empty u-pad-empty">
             <p>No shared variables yet</p>
             <p class="empty-sub">Add keys once, then attach them to any service in this project.</p>
           </div>
@@ -257,11 +246,11 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
     }
 
     @if (projectTab() === 'services') {
-    <div class="services-canvas">
+    <div>
       @if (loading()) {
-        <div class="services-grid">
+        <div class="services">
           @for (i of skeletonSlots; track i) {
-            <div class="service-card skeleton-card" aria-hidden="true">
+            <div class="service skeleton-card" aria-hidden="true">
               <div class="skeleton skeleton-title"></div>
               <div class="skeleton skeleton-line w-55"></div>
               <div class="skeleton skeleton-line w-40"></div>
@@ -271,8 +260,7 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
           }
         </div>
       } @else if (!project()?.services?.length) {
-        <div class="railway-empty panel">
-          <div class="empty-icon">⬡</div>
+        <div class="empty panel">
           <p>No services yet</p>
           <p class="empty-sub">Add a GitHub repo, Docker image, or database to get started.</p>
           @if (canManage()) {
@@ -289,78 +277,46 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
           }
         </div>
       } @else {
-        <div class="services-grid">
+        <div class="services">
           @for (svc of project()!.services; track svc.id) {
-            <div
-              class="service-card service-card-clickable"
-              [ngClass]="'status-' + svc.status.toLowerCase()"
-              [class.is-deploying]="isServiceDeploying(svc)"
-              (click)="openService(svc)"
-            >
-              <div class="service-card-header">
-                <span class="service-icon">{{ sourceIcon(svc.sourceType) }}</span>
-                <span class="service-name">{{ svc.name }}</span>
-                @if (svc.quarantined) {
-                  <span class="service-status-badge badge-stopped" title="Stopped by CloudBase until network isolation is confirmed; restarts automatically">Paused for safety</span>
-                } @else {
-                  <span class="service-status-badge" [class]="'badge-' + svc.status.toLowerCase()">{{ statusLabel(svc.status) }}</span>
-                }
-              </div>
-
-              <div class="service-card-meta">
-                @if (svc.sourceType === 'GITHUB') {
-                  <span class="service-type">{{ runtimeLabel(svc.runtime) }}</span>
-                }
-                <span class="service-type">{{ svc.sourceType }}</span>
-              </div>
-              @if (servicePublicHost(svc); as host) {
-                @if (svc.status === 'RUNNING') {
-                  <a
-                    class="service-url"
-                    [href]="'https://' + host"
-                    target="_blank"
-                    rel="noopener"
-                    [title]="host"
-                    (click)="$event.stopPropagation()"
-                  >{{ platformHostLabel(host) }} ↗</a>
-                } @else {
-                  <!-- Not linked while the service is not running: the address would only show an error page. -->
-                  <span class="service-url service-url-off" [title]="host + ' answers once the service is running'">
-                    {{ svc.status === 'FAILED' || svc.status === 'CRASHED' ? 'Not live: open the service to see why'
-                      : svc.status === 'STOPPED' ? 'Stopped: not serving'
-                      : 'Goes live after the deploy' }}
-                  </span>
-                }
-              }
-
-              <div class="service-source-line">{{ sourceSummary(svc) }}</div>
-
-              <div class="service-metrics-mini">
-                <span>CPU {{ svc.cpuUsage > 0 ? (svc.cpuUsage | number:'1.0-0') + '%' : '—' }}</span>
-                <span>RAM {{ svc.ramUsageMb > 0 ? svc.ramUsageMb + 'MB' : '—' }}</span>
-              </div>
-
-              @if (isServiceDeploying(svc)) {
-                <div class="service-deploy-chrome deploy-chrome" (click)="$event.stopPropagation()">
-                  <div class="deploy-timeline" aria-label="Deployment progress">
-                    @for (step of deployTimelineFor(svc); track step; let i = $index) {
-                      <span
-                        class="deploy-step"
-                        [class.done]="i < serviceDeployStep(svc)"
-                        [class.active]="i === serviceDeployStep(svc)"
-                      >{{ step }}</span>
-                      @if (i < deployTimelineFor(svc).length - 1) {
-                        <span class="deploy-step-sep">→</span>
-                      }
-                    }
-                  </div>
-                  <div class="deploy-progress" aria-hidden="true">
-                    <span [style.width.%]="serviceDeployProgress(svc)"></span>
-                  </div>
+            <article class="service" (click)="openService(svc)">
+              <div>
+                <div class="service-head">
+                  <span class="kind">{{ sourceIcon(svc.sourceType) }}</span>
+                  <a class="service-name" [routerLink]="['/projects', svc.projectId, 'services', svc.id]" (click)="$event.stopPropagation()">{{ svc.name }}</a>
+                  @if (svc.quarantined) {
+                    <span class="state badge-stopped" title="Stopped by CloudBase until network isolation is confirmed; restarts automatically">Paused for safety</span>
+                  } @else {
+                    <span class="state" [ngClass]="'badge-' + svc.status.toLowerCase()">{{ statusLabel(svc.status) }}</span>
+                  }
                 </div>
-              }
+                <div class="service-facts">
+                  @if (servicePublicHost(svc); as host) {
+                    @if (svc.status === 'RUNNING') {
+                      <a
+                        class="service-url"
+                        [href]="'https://' + host"
+                        target="_blank"
+                        rel="noopener"
+                        (click)="$event.stopPropagation()"
+                      >{{ host }}</a>
+                    } @else {
+                      <!-- Not linked while the service is not running: the address would only show an error page. -->
+                      <span class="service-url-off" [title]="host + ' answers once the service is running'">
+                        {{ svc.status === 'FAILED' || svc.status === 'CRASHED' ? 'Not live: open the service to see why'
+                          : svc.status === 'STOPPED' ? 'Stopped: not serving'
+                          : 'Goes live after the deploy' }}
+                      </span>
+                    }
+                  }
+                  <span class="mono">{{ sourceSummary(svc) }}</span>
+                  @if (svc.sourceType === 'GITHUB') { <span>{{ runtimeLabel(svc.runtime) }}</span> }
+                  @if (svc.cpuUsage > 0) { <span>CPU {{ svc.cpuUsage | number:'1.0-0' }}%</span> }
+                  @if (svc.ramUsageMb > 0) { <span>Memory {{ svc.ramUsageMb }} MB</span> }
+                </div>
+              </div>
 
-              <div class="service-card-footer" (click)="$event.stopPropagation()">
+              <div class="service-actions" (click)="$event.stopPropagation()">
                 <button type="button" class="btn btn-sm btn-ghost" (click)="openService(svc, 'logs')">Logs</button>
                 <button
                   type="button"
@@ -370,18 +326,10 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
                 >Terminal</button>
                 <button
                   type="button"
-                  class="btn btn-sm btn-primary"
-                  (click)="deployService(svc)"
-                  [disabled]="!canDeployNow()"
-                >
-                  {{ isServiceDeploying(svc) || svc.status === 'RUNNING' ? 'Redeploy' : 'Deploy' }}
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-danger-soft"
+                  class="btn btn-sm btn-ghost"
                   (click)="stopService(svc)"
                   [disabled]="!canManage() || svc.status === 'STOPPED'"
-                  title="Stop service / cancel stuck deploy"
+                  title="Stop the service, or cancel its deploy"
                 >Stop</button>
                 <button
                   type="button"
@@ -389,8 +337,36 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
                   (click)="confirmDeleteService(svc)"
                   [disabled]="!canManage()"
                 >Delete</button>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  (click)="deployService(svc)"
+                  [disabled]="!canDeployNow()"
+                >
+                  {{ isServiceDeploying(svc) || svc.status === 'RUNNING' ? 'Redeploy' : 'Deploy' }}
+                </button>
               </div>
-            </div>
+
+              @if (isServiceDeploying(svc)) {
+                <div class="service-deploy" (click)="$event.stopPropagation()">
+                  <div class="deploy-timeline" aria-label="Deployment progress">
+                    @for (step of deployTimelineFor(svc); track step; let i = $index) {
+                      <span
+                        class="deploy-step"
+                        [class.done]="i < serviceDeployStep(svc)"
+                        [class.active]="i === serviceDeployStep(svc)"
+                      >{{ step }}</span>
+                      @if (i < deployTimelineFor(svc).length - 1) {
+                        <span class="deploy-step-sep" aria-hidden="true">→</span>
+                      }
+                    }
+                  </div>
+                  <div class="deploy-progress" aria-hidden="true">
+                    <span [style.width.%]="serviceDeployProgress(svc)"></span>
+                  </div>
+                </div>
+              }
+            </article>
           }
         </div>
       }
@@ -453,7 +429,7 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
                 }
               </div>
             } @else {
-              <div class="pill pill-amber railway-alert u-mb-4">
+              <div class="pill pill-amber notice u-mb-4">
                 Connect GitHub first to pick a repository.
               </div>
             }
@@ -590,10 +566,10 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
     <div class="modal-panel panel create-form-panel" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
       <div class="modal-header">
         <h2>Project Settings</h2>
-        <button type="button" class="btn btn-ghost btn-sm" aria-label="Close" (click)="closeSettings()" [disabled]="savingSettings()">✕</button>
+        <button type="button" class="modal-close" aria-label="Close" (click)="closeSettings()" [disabled]="savingSettings()">✕</button>
       </div>
       @if (settingsError()) {
-        <div class="pill pill-red railway-alert">{{ settingsError() }}</div>
+        <div class="pill pill-red notice">{{ settingsError() }}</div>
       }
       <div class="field field-gap">
         <label for="cb-proj-10">Project Name</label>
@@ -633,7 +609,7 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
     [busy]="deleting()"
     [error]="deleteError()"
     confirmLabel="Delete project permanently"
-    warning="Deletes this project and everything under it. Each service is removed from Portainer and NPM with verification before CloudBase deletes DB rows. If teardown fails, nothing is deleted."
+    warning="Deletes this project with all its services, databases, stored data and history. This cannot be undone. If a service cannot be removed, the project is kept."
     (cancel)="closeDeleteDialog()"
     (confirm)="executeDeleteProject()"
   />
@@ -646,7 +622,7 @@ const FREE_PLAN_LIMIT_MESSAGE = 'Free plan limit reached. Delete a service or se
     [busy]="deleting()"
     [error]="deleteError()"
     confirmLabel="Delete service permanently"
-    warning="Removes Portainer stack + containers (verified gone), NPM proxy host (verified gone), volumes, and history. If Portainer or NPM do not confirm, CloudBase keeps the service so you can retry."
+    warning="Deletes this service, its stored data, its address and its history. This cannot be undone. If it cannot be removed completely, it is kept."
     (cancel)="closeDeleteDialog()"
     (confirm)="executeDeleteService()"
   />
@@ -975,7 +951,7 @@ export class ProjectDetailPageComponent implements OnInit {
         this.deleting.set(false);
         this.savingSettings.set(false);
         this.deleteError.set(
-          friendlyApiMessage(e, 'Delete failed. CloudBase kept the project because Portainer did not confirm removal.')
+          friendlyApiMessage(e, 'The project could not be deleted completely, so it was kept. Try again in a moment.')
         );
       }
     });
@@ -1224,7 +1200,7 @@ export class ProjectDetailPageComponent implements OnInit {
 
   statusLabel(status: string | undefined): string {
     switch (status) {
-      case 'RUNNING': return 'Healthy';
+      case 'RUNNING': return 'Live';
       case 'BUILDING': return 'Building';
       case 'DEPLOYING': return 'Starting';
       case 'QUEUED': return 'Queued';
@@ -1238,7 +1214,7 @@ export class ProjectDetailPageComponent implements OnInit {
   }
 
   sourceIcon(type: ServiceSourceType): string {
-    return { GITHUB: '⊙', DOCKER: '◈', DATABASE: '◉' }[type] ?? '◌';
+    return { GITHUB: 'Git', DOCKER: 'Img', DATABASE: 'DB' }[type] ?? '?';
   }
 
   runtimeLabel(type?: ServiceRuntime): string {
@@ -1252,18 +1228,6 @@ export class ProjectDetailPageComponent implements OnInit {
       rust: 'Rust',
       other: 'Other'
     } as Record<string, string>)[type ?? 'node'] ?? 'Node.js';
-  }
-
-  envSeverity(env?: string): 'success' | 'info' | 'warn' | 'danger' | 'secondary' | 'contrast' {
-    switch (env) {
-      case 'staging':
-        return 'warn';
-      case 'development':
-        return 'info';
-      case 'production':
-      default:
-        return 'danger';
-    }
   }
 
   sourceSummary(svc: Service): string {
@@ -1543,7 +1507,7 @@ export class ProjectDetailPageComponent implements OnInit {
       error: e => {
         this.deleting.set(false);
         this.deleteError.set(
-          friendlyApiMessage(e, 'Delete failed. Service kept because Portainer did not confirm removal.')
+          friendlyApiMessage(e, 'The service could not be removed completely, so it was kept. Try again in a moment.')
         );
       }
     });

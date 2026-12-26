@@ -62,20 +62,19 @@ const PENDING_VERIFY_KEY = 'cloudbase.pendingVerificationEmail';
   template: `
     <div class="page">
       <div class="container auth-layout">
-        <aside class="panel auth-side">
-          <p class="section-label">Secure Access</p>
+        <aside class="auth-side">
           <h1 class="section-title">{{ mode() === 'register' ? 'Start deploying in minutes' : 'Welcome to CloudBase' }}</h1>
           <p class="section-desc">
             @if (mode() === 'register') {
               Create a free account. Once an admin approves it, connect GitHub and every push goes live.
             } @else {
-              Sign in to manage deployments, monitor containers, and access your private cloud dashboard.
+              Your projects, their logs and their addresses are one sign-in away.
             }
           </p>
           <ul class="auth-points">
-            <li><span class="auth-point-icon" aria-hidden="true">↗</span>Push to GitHub, and every commit deploys itself</li>
-            <li><span class="auth-point-icon" aria-hidden="true">⛨</span>Each project runs on its own private network</li>
-            <li><span class="auth-point-icon" aria-hidden="true">✓</span>Free plan for every account, no credit card</li>
+            <li>Push to GitHub and the new version deploys itself</li>
+            <li>Each project runs on its own private network</li>
+            <li>Every account is free, no card needed</li>
           </ul>
         </aside>
 
@@ -406,7 +405,7 @@ export class AuthPageComponent implements OnInit {
       default:
         return {
           title: 'Sign in to your account',
-          subtitle: 'Enter your credentials to access the platform.'
+          subtitle: 'Use the email and password of your CloudBase account.'
         };
     }
   });

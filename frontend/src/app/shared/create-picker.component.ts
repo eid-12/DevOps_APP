@@ -27,12 +27,6 @@ export type PromptDetectKind = 'github' | 'docker' | 'name' | 'empty';
   template: `
     <div class="create-picker" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
       <div class="create-picker-input-wrap" [class.is-focused]="focused()" [class.has-value]="!!prompt.trim()">
-        <span class="create-picker-spark" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 2l1.4 6.1L19 9.5l-5.6 1.4L12 17l-1.4-6.1L5 9.5l5.6-1.4L12 2z"/>
-            <path d="M19 14l.7 2.8L22 17.5l-2.3.7L19 21l-.7-2.8L16 17.5l2.3-.7L19 14z" opacity=".7"/>
-          </svg>
-        </span>
         <input
           aria-label="GitHub URL, Docker image or project name"
           #promptInput
@@ -114,7 +108,7 @@ export type PromptDetectKind = 'github' | 'docker' | 'name' | 'empty';
           </span>
           <span class="create-picker-item-body">
             <span class="create-picker-item-label">Empty Project</span>
-            <span class="create-picker-item-sub">Blank canvas — add services later</span>
+            <span class="create-picker-item-sub">Add its services later</span>
           </span>
         </button>
       }

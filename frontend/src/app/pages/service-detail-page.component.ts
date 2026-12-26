@@ -85,33 +85,33 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink, RuntimeSelectComponent, DatabaseTypeSelectComponent, StyledSelectComponent, ConfirmDeleteDialogComponent],
   template: `
-<div class="page railway-page svc-page">
+<div class="page svc-page">
   <div class="container">
-    <header class="railway-topbar svc-topbar">
-      <div class="railway-topbar-left">
+    <header class="page-top svc-topbar">
+      <div>
         <button type="button" class="btn btn-ghost btn-sm back-btn" (click)="goBack()">
           ← {{ project()?.name ?? 'Project' }}
         </button>
         <div>
           <div class="svc-title-row">
-            <span class="svc-title-icon">{{ sourceIcon(service()?.sourceType) }}</span>
-            <h1 class="railway-page-title">{{ service()?.name ?? '…' }}</h1>
+            <span class="kind">{{ sourceIcon(service()?.sourceType) }}</span>
+            <h1 class="page-title">{{ service()?.name ?? '…' }}</h1>
             @if (service(); as svc) {
               @if (svc.quarantined) {
-                <span class="service-status-badge badge-stopped">Paused for safety</span>
+                <span class="state badge-stopped">Paused for safety</span>
               } @else {
-                <span class="service-status-badge" [class]="'badge-' + svc.status.toLowerCase()">{{ statusLabel(svc.status) }}</span>
+                <span class="state" [ngClass]="'badge-' + svc.status.toLowerCase()">{{ statusLabel(svc.status) }}</span>
               }
             }
           </div>
           @if (headerStatusLine(); as line) {
             <p class="svc-status-hint">{{ line }}</p>
           }
-          <p class="railway-page-sub">{{ sourceSummary() }}</p>
+          <p class="page-sub">{{ sourceSummary() }}</p>
         </div>
       </div>
 
-      <div class="railway-topbar-actions svc-actions">
+      <div class="page-actions svc-actions">
         @if (service(); as svc) {
           @if (svc.status === 'PENDING' || svc.status === 'STOPPED' || svc.status === 'FAILED'
               || svc.status === 'BUILDING' || svc.status === 'DEPLOYING') {
@@ -134,8 +134,6 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
             }
           }
           @if (svc.status === 'RUNNING') {
-            <button type="button" class="btn btn-ghost btn-sm" (click)="setTab('terminal')">Terminal</button>
-            <button type="button" class="btn btn-ghost btn-sm" (click)="setTab('logs')">Logs</button>
             <button type="button" class="btn btn-sm btn-ghost" (click)="restart()" [disabled]="busy() || !canManage()">
               {{ busy() ? '…' : 'Restart' }}
             </button>
@@ -149,7 +147,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
     </header>
 
     @if (!canManage() && service()) {
-      <div class="pill pill-red railway-alert field-gap">
+      <div class="pill pill-red notice field-gap">
         Deploy access is locked. Deploy, restart, stop, env/network changes, and delete are blocked until an admin enables Deploy.
       </div>
     }
@@ -180,7 +178,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
         </div>
       </div>
     } @else if (!service()) {
-      <div class="railway-empty panel">
+      <div class="empty panel">
         <p>Service not found.</p>
         <p class="empty-sub">It may have been deleted or you lack access.</p>
         <button type="button" class="btn btn-ghost btn-sm u-mt-10" (click)="goBack()">← Back to project</button>
@@ -238,27 +236,26 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
                 <span class="metric-label">CPU</span>
                 <strong>{{ liveCpuLabel() }} <span class="metric-of">/ {{ service()!.quota.cpuMilli }}m</span></strong>
                 <div class="meter"><span [style.width.%]="cpuPct()"></span></div>
-                <small>Live usage vs limit</small>
+                <small>In use now, out of the limit</small>
               </div>
               <div class="metric">
                 <span class="metric-label">Memory</span>
                 <strong>{{ liveRamLabel() }} <span class="metric-of">/ {{ service()!.quota.memorymb }} MB</span></strong>
                 <div class="meter"><span [style.width.%]="ramPct()"></span></div>
-                <small>Live usage vs limit</small>
+                <small>In use now, out of the limit</small>
               </div>
               <div class="metric">
                 <span class="metric-label">Storage</span>
                 <strong>{{ storageAllocatedGb() }} GB <span class="metric-of">allocated</span></strong>
-                <div class="meter"><span [style.width.%]="storagePct()"></span></div>
-                <small>{{ service()!.volume?.mountPath || 'ephemeral (no volume)' }}</small>
+                <small>{{ service()!.sourceType === 'DATABASE' ? 'Your data is kept between deploys' : 'Files in ' + (service()!.volume?.mountPath || '/data') + ' are kept between deploys' }}</small>
               </div>
             </div>
           </section>
 
           <section class="panel svc-panel">
-            <h3>Quick info</h3>
+            <h3>Details</h3>
             <dl class="svc-dl">
-              <div><dt>Source</dt><dd>{{ service()!.sourceType }}</dd></div>
+              <div><dt>Source</dt><dd>{{ sourceLabel(service()!.sourceType) }}</dd></div>
               @if (service()!.sourceType === 'GITHUB') {
                 <div><dt>Runtime</dt><dd>{{ runtimeLabel(service()!.runtime) }}</dd></div>
               }
@@ -268,16 +265,6 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
               @if (service()!.sourceType === 'DOCKER') {
                 <div><dt>Image</dt><dd>{{ sourceSummary() }}</dd></div>
               }
-              <div><dt>Health</dt><dd>
-                <span
-                  class="pill"
-                  [class.pill-green]="service()!.status === 'RUNNING'"
-                  [class.pill-amber]="service()!.status !== 'RUNNING' && service()!.status !== 'FAILED'"
-                  [class.pill-red]="service()!.status === 'FAILED'"
-                >
-                  {{ statusLabel(service()!.status) }}
-                </span>
-              </dd></div>
               <div><dt>Created</dt><dd>{{ service()!.createdAt | date:'medium' }}</dd></div>
               @if (service()!.sourceType !== 'DATABASE') {
                 <div>
@@ -337,11 +324,6 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
               </dl>
             }
 
-            <div class="svc-quick-links">
-              <button type="button" class="btn btn-ghost btn-sm" (click)="setTab('logs')">View Logs</button>
-              <button type="button" class="btn btn-ghost btn-sm" (click)="setTab('terminal')" [disabled]="service()!.status !== 'RUNNING'">Open Terminal</button>
-              <button type="button" class="btn btn-ghost btn-sm" (click)="setTab('variables')">Edit Variables</button>
-            </div>
           </section>
         </div>
       }
@@ -355,7 +337,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
           </div>
 
           @if (!deployments().length) {
-            <div class="railway-empty u-pad-empty-sm">
+            <div class="empty u-pad-empty-sm">
               <p>No deployments yet.</p>
               <p class="empty-sub">Click Deploy Now to pull/build and start this service.</p>
               <button type="button" class="btn btn-primary btn-sm u-mt-10" (click)="deploy()" [disabled]="busy() || !canDeployNow()">Deploy Now</button>
@@ -444,7 +426,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
           <div class="modal-panel panel create-form-panel rollback-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
             <div class="modal-header">
               <h2>Rollback deployment</h2>
-              <button type="button" class="btn btn-ghost btn-sm" aria-label="Close" (click)="closeRollback()" [disabled]="rollbackBusy()">✕</button>
+              <button type="button" class="modal-close" aria-label="Close" (click)="closeRollback()" [disabled]="rollbackBusy()">✕</button>
             </div>
             <p class="modal-desc">
               This will re-deploy the selected build and make it the live version of
@@ -516,7 +498,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
               } @else if (service()!.status === 'FAILED') {
                 No container yet — showing the last deploy trail. Connect GitHub if needed, then Redeploy.
               } @else {
-                Container is not running yet. Showing deploy activity until the service is Healthy.
+                Container is not running yet. Showing deploy activity until the service is live.
               }
             </div>
           }
@@ -525,9 +507,6 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
               <div class="log-line" [class]="'lvl-' + line.level">
                 <span class="log-time">{{ line.timestamp | date:'HH:mm:ss' }}</span>
                 <span class="log-level">{{ line.level }}</span>
-                @if (line.stream === 'deploy' || line.stream === 'system') {
-                  <span class="log-stream">{{ line.stream }}</span>
-                }
                 <span class="log-msg">{{ line.message }}</span>
               </div>
             } @empty {
@@ -584,7 +563,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
           <div class="svc-panel-head">
             <div>
               <h3>Environment Variables</h3>
-              <p class="muted u-text-12 u-mt-4">Service-scoped keys + inherited project config</p>
+              <p class="muted u-text-12 u-mt-4">Values your app reads when it starts. Changes apply on the next deploy.</p>
             </div>
             <div class="var-head-actions">
               <span class="sync-chip" [ngClass]="varsSyncTone()">{{ varsSyncLabel() }}</span>
@@ -670,7 +649,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
                   <button type="button" class="btn btn-ghost btn-sm danger" aria-label="Remove variable" (click)="removeVar(i)">✕</button>
                 </div>
               } @empty {
-                <p class="muted">No service variables yet. Add one, then use Insert Reference.</p>
+                <p class="muted">No variables yet. Add one here, or insert a reference to another service.</p>
               }
             </div>
           </div>
@@ -693,7 +672,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
         <section class="metrics-section">
           <div class="metrics-toolbar">
             <div class="metrics-ranges">
-              <span class="muted u-text-12 u-mr-8 u-self-center">Live (this session)</span>
+              <span class="muted u-text-12 u-mr-8 u-self-center">Live</span>
               @for (r of metricsRanges; track r) {
                 <button
                   type="button"
@@ -719,7 +698,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
             </div>
           } @else if (!liveMetrics()?.['available'] && !cpuSeries().points) {
             <div class="panel svc-panel">
-              <p class="muted">{{ liveMetrics()?.['error'] || 'Metrics unavailable — deploy the service and keep it RUNNING.' }}</p>
+              <p class="muted">{{ liveMetrics()?.['error'] || 'No readings yet. They appear while the service is running.' }}</p>
             </div>
           } @else {
             <div class="metrics-grid">
@@ -779,17 +758,15 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
           <h3>Networking</h3>
           @if (service()!.sourceType === 'DATABASE') {
             <p class="muted u-mb-16">
-              Databases stay on the private Docker network — no public URL or custom domain.
-              Other services in this project connect by container name and port.
+              A database has no public address. Only services in the same project can reach it, using the host and port below.
             </p>
           } @else {
             <p class="muted u-mb-16">
-              Public HTTP via Cloudflare Tunnel + Nginx Proxy Manager.
-              Platform hosts are random numbers (not guessable). Bring your own domain for a branded URL.
+              Your app is served over HTTPS at the address below. You can also give it a name of your own, or connect your domain.
             </p>
 
             <div class="field field-gap-lg">
-              <label>Platform URL (read-only)</label>
+              <label>Address</label>
               @if (service()!.subdomain) {
                 <p class="svc-live-url u-mt-8">
                   <a [href]="'https://' + service()!.subdomain" target="_blank" rel="noopener">
@@ -799,9 +776,9 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
                 </p>
                 <p class="muted check-msg">
                   @if (vanityStatus()?.thisServiceHoldsVanity) {
-                    This service holds your <strong>one</strong> vanity subdomain. Other services stay on random URLs.
+                    This service uses the custom name of your account.
                   } @else {
-                    Random platform URL by default. Each account may claim <strong>exactly one</strong> vanity name below.
+                    Chosen by CloudBase. You can pick one name of your own per account below.
                   }
                 </p>
               } @else {
@@ -810,7 +787,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
             </div>
 
             <div class="field field-gap-xl">
-              <label for="cb-svc-vanity">Vanity subdomain (1 per account)</label>
+              <label for="cb-svc-vanity">Your own name (one per account)</label>
               <div class="form-row">
                 <input
                   class="form-row-grow"
@@ -848,8 +825,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
                 </p>
               }
               <p class="muted check-msg">
-                Rules: 3–30 chars, lowercase, start with a letter. Names must be unique — already taken is rejected.
-                All other services keep random <code>cloudbase####</code> URLs.
+                3 to 30 lowercase letters, digits or hyphens, starting with a letter.
               </p>
               <div class="modal-actions modal-actions u-mt-12 form-row">
                 <button
@@ -858,11 +834,11 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
                   (click)="claimVanity()"
                   [disabled]="saving() || !canManage() || vanityClaimBlocked()"
                 >
-                  {{ saving() ? 'Saving…' : vanityStatus()?.thisServiceHoldsVanity ? 'Update vanity' : 'Claim on this service' }}
+                  {{ saving() ? 'Saving…' : vanityStatus()?.thisServiceHoldsVanity ? 'Change name' : 'Use this name' }}
                 </button>
                 @if (vanityStatus()?.thisServiceHoldsVanity) {
                   <button type="button" class="btn btn-ghost" (click)="releaseVanity()" [disabled]="saving() || !canManage()">
-                    Release → random URL
+                    Stop using this name
                   </button>
                 }
               </div>
@@ -953,7 +929,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
         </section>
       }
 
-      <!-- SETTINGS (Railway-style sidebar) -->
+      <!-- SETTINGS -->
       @if (tab() === 'settings') {
         <section class="panel svc-panel">
           <div class="settings-layout">
@@ -1148,7 +1124,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
               @if (settingsSection() === 'danger') {
                 <div class="danger-zone danger-zone-flush">
                   <h4>Danger zone</h4>
-                  <p class="muted">Deleting removes the Portainer stack/containers and NPM proxy — CloudBase verifies both are gone before erasing the DB row. Type the service name to confirm.</p>
+                  <p class="muted">Deletes the service with its stored data, address and history. This cannot be undone. Type the service name to confirm.</p>
                   <button type="button" class="btn btn-danger-soft" (click)="openDeleteService()" [disabled]="!canManage()">
                     Delete Service
                   </button>
@@ -1169,7 +1145,7 @@ const ROLLBACK_WATCH_ATTEMPTS = 100; // 3 s apart: five minutes
     [busy]="deleting()"
     [error]="deleteError()"
     confirmLabel="Delete service permanently"
-    warning="Removes Portainer stack + containers (verified gone), NPM proxy (verified gone), volumes, and history. If Portainer or NPM do not confirm, nothing is deleted in CloudBase."
+    warning="Deletes this service, its stored data, its address and its history. This cannot be undone. If it cannot be removed completely, it is kept."
     (cancel)="closeDeleteDialog()"
     (confirm)="executeDeleteService()"
   />
@@ -1191,7 +1167,7 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
     { id: 'deployments', label: 'Deployments' },
     { id: 'metrics', label: 'Metrics' },
     { id: 'logs', label: 'Logs' },
-    { id: 'terminal', label: 'Console' },
+    { id: 'terminal', label: 'Terminal' },
     { id: 'variables', label: 'Variables' },
     { id: 'network', label: 'Network' },
     { id: 'settings', label: 'Settings' }
@@ -1516,8 +1492,8 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
 
   varsSyncLabel(): string {
     if (this.varsDirty()) return 'Unsaved changes';
-    if (this.service()?.envPendingDeploy) return 'Pending deploy';
-    return 'Live';
+    if (this.service()?.envPendingDeploy) return 'Saved, waiting for a deploy';
+    return 'In use';
   }
 
   varsSyncTone(): string {
@@ -1679,7 +1655,7 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
       if (stage === 'building') {
         return github
           ? 'Failed while building the image (GitHub Actions)'
-          : 'Failed while preparing the stack';
+          : 'Failed while starting the container';
       }
       if (stage === 'deploying') return 'Failed while starting the container';
       if (stage === 'verify') return 'Failed while checking the public URL';
@@ -1768,7 +1744,7 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
     }
     const latest = this.deployments()[0];
     if (latest?.status === 'FAILED') {
-      // A failed rollout leaves the previous version serving: say so, instead of contradicting a "Healthy" badge.
+      // A failed rollout leaves the previous version serving: say so, instead of contradicting a "Live" badge.
       if (this.service()?.status === 'RUNNING') {
         return 'Your latest deploy failed, so the previous version is still running. Open Deployments to see why.';
       }
@@ -2045,8 +2021,12 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
     return true;
   }
 
+  sourceLabel(type: ServiceSourceType): string {
+    return { GITHUB: 'GitHub repository', DOCKER: 'Docker image', DATABASE: 'Database' }[type] ?? type;
+  }
+
   sourceIcon(type?: ServiceSourceType): string {
-    return ({ GITHUB: '⊙', DOCKER: '◈', DATABASE: '◉' } as Record<string, string>)[type ?? ''] ?? '◌';
+    return ({ GITHUB: 'Git', DOCKER: 'Img', DATABASE: 'DB' } as Record<string, string>)[type ?? ''] ?? '?';
   }
 
   runtimeLabel(type?: ServiceRuntime): string {
@@ -2115,7 +2095,7 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
 
   statusLabel(status: string | undefined): string {
     switch (status) {
-      case 'RUNNING': return 'Healthy';
+      case 'RUNNING': return 'Live';
       case 'BUILDING': return 'Building';
       case 'DEPLOYING': return 'Starting';
       case 'QUEUED': return 'Queued';
@@ -2304,19 +2284,6 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
     return s.quota.storageGb || 0;
   }
 
-  /**
-   * Storage meter: we don't have live disk fill yet — show a soft marker
-   * (allocated relative to quota), never a fake 100% "full disk".
-   */
-  storagePct(): number {
-    const s = this.service();
-    if (!s) return 0;
-    const allocated = this.storageAllocatedGb();
-    if (allocated <= 0) return 0;
-    const quota = Math.max(1, s.quota.storageGb || allocated);
-    return Math.min(100, Math.round((allocated / quota) * 40)); // soft fill, not alarming
-  }
-
   filteredLogs(): ServiceLogLine[] {
     const f = this.logFilter;
     if (f === 'all') return this.logs();
@@ -2377,7 +2344,7 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
       {
         id: 'boot-2',
         type: 'system',
-        text: 'Commands run inside the container via Portainer. Type "help".'
+        text: 'Commands run inside your container, one at a time. Type "help" for examples.'
       }
     ]);
   }
@@ -3050,7 +3017,7 @@ export class ServiceDetailPageComponent implements OnInit, OnDestroy, AfterViewC
       error: e => {
         this.deleting.set(false);
         this.deleteError.set(
-          friendlyApiMessage(e, 'Delete failed. Service kept because Portainer did not confirm removal.')
+          friendlyApiMessage(e, 'The service could not be removed completely, so it was kept. Try again in a moment.')
         );
       }
     });

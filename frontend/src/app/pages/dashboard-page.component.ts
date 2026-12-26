@@ -5,10 +5,6 @@ import { ServiceStatus } from '../core/models';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink, ActivatedRoute } from '@angular/router';
-import { ButtonModule } from 'primeng/button';
-import { TagModule } from 'primeng/tag';
-import { TableModule } from 'primeng/table';
-import { ToolbarModule } from 'primeng/toolbar';
 import { AuthService } from '../core/auth.service';
 import { GitHubOAuthService } from '../core/github-oauth.service';
 import {
@@ -57,95 +53,80 @@ type CreateKind = 'empty' | 'github' | 'docker' | 'database';
     DatabaseTypeSelectComponent,
     StyledSelectComponent,
     ConfirmDeleteDialogComponent,
-    RouterLink,
-    ButtonModule,
-    TagModule,
-    TableModule,
-    ToolbarModule
+    RouterLink
   ],
   template: `
-    <div class="page railway-page">
+    <div class="page">
       <div class="container">
-        <header class="railway-topbar">
+        <header class="page-top">
           <div>
-            <h1 class="railway-page-title">Projects</h1>
-            <p class="railway-page-sub">Your deployment canvases and services</p>
+            <h1 class="page-title">Projects</h1>
+            <p class="page-sub">Every app and database you run, grouped by project</p>
           </div>
-          <div class="railway-topbar-actions flex align-items-center gap-2">
-            <div class="railway-search">
-              <span class="railway-search-icon" aria-hidden="true">⌕</span>
+          <div class="page-actions">
+            <div class="search">
               <input
                 #searchInput
                 [(ngModel)]="searchQuery"
                 type="search"
-                placeholder="Search projects..."
+                placeholder="Search projects"
                 aria-label="Search projects"
               >
-              <kbd class="railway-search-kbd">Ctrl K</kbd>
+              <kbd class="search-kbd" aria-hidden="true">Ctrl K</kbd>
             </div>
-            <p-button
-              label="New"
-              icon="pi pi-plus"
-              styleClass="railway-new-btn"
-              (onClick)="openCreateModal()"
-              [disabled]="!canCreate()"
-            />
+            <button type="button" class="btn btn-primary" (click)="openCreateModal()" [disabled]="!canCreate()">New project</button>
           </div>
         </header>
 
         @if (message()) {
-          <div class="pill pill-red railway-alert">{{ message() }}</div>
+          <div class="pill pill-red notice">{{ message() }}</div>
         }
 
         @if (isSuspended()) {
-          <div class="pill pill-red railway-alert">
+          <div class="pill pill-red notice">
             Your account is suspended. You cannot deploy or manage projects.
           </div>
         } @else if (!canDeploy()) {
-          <div class="pill pill-indigo railway-alert" role="status">
+          <div class="pill pill-indigo notice" role="status">
             <strong>Your account is waiting for approval.</strong>
             An admin enables deploys for new accounts, usually soon. Meanwhile you can connect GitHub and look around.
           </div>
         }
 
         @if (showOnboarding()) {
-          <section class="panel onboarding-card" aria-labelledby="onboarding-title">
-            <div class="svc-panel-head">
+          <section class="panel first-steps" aria-labelledby="first-steps-title">
+            <div class="first-steps-head">
               <div>
-                <h3 id="onboarding-title">Getting started</h3>
-                <p class="onboarding-progress-text">{{ onboardingDone() }} of 4 done</p>
+                <h2 id="first-steps-title">Getting started</h2>
+                <p>{{ onboardingDone() }} of 4 done</p>
               </div>
               <button type="button" class="btn btn-ghost btn-sm" (click)="dismissOnboarding()">Dismiss</button>
             </div>
-            <div class="onboarding-bar" role="progressbar" aria-label="Setup progress"
-                 [attr.aria-valuenow]="onboardingDone()" aria-valuemin="0" aria-valuemax="4">
-              <span [style.width.%]="onboardingDone() * 25"></span>
-            </div>
-            <ol class="onboarding-list">
+            <ol class="first-steps-list">
               <li [class.done]="auth.isGitHubConnected()">
-                <span class="onboarding-mark" aria-hidden="true">{{ auth.isGitHubConnected() ? '✓' : '1' }}</span>
-                <span class="onboarding-text">Connect GitHub<small>Deploy straight from your repositories</small></span>
+                <span class="first-steps-mark" aria-hidden="true">{{ auth.isGitHubConnected() ? '✓' : '1' }}</span>
+                <span class="first-steps-text">Connect GitHub<small>Deploy straight from your repositories</small></span>
                 @if (!auth.isGitHubConnected()) {
                   <a routerLink="/account" fragment="github-connect" class="btn btn-ghost btn-sm">Connect</a>
                 } @else { <span class="sr-only">Done</span> }
               </li>
               <li [class.done]="projects().length > 0">
-                <span class="onboarding-mark" aria-hidden="true">{{ projects().length > 0 ? '✓' : '2' }}</span>
-                <span class="onboarding-text">Create a project<small>A project groups an app with its databases</small></span>
+                <span class="first-steps-mark" aria-hidden="true">{{ projects().length > 0 ? '✓' : '2' }}</span>
+                <span class="first-steps-text">Create a project<small>A project groups an app with its databases</small></span>
                 @if (projects().length === 0) {
-                  <button type="button" class="btn btn-primary btn-sm" (click)="openCreateModal()" [disabled]="!canCreate()">New project</button>
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="openCreateModal()" [disabled]="!canCreate()">Create</button>
                 } @else { <span class="sr-only">Done</span> }
               </li>
               <li [class.done]="hasAnyDeploy()">
-                <span class="onboarding-mark" aria-hidden="true">{{ hasAnyDeploy() ? '✓' : '3' }}</span>
-                <span class="onboarding-text">Deploy a service<small>From GitHub, a Docker image or a database</small></span>
+                <span class="first-steps-mark" aria-hidden="true">{{ hasAnyDeploy() ? '✓' : '3' }}</span>
+                <span class="first-steps-text">Deploy a service<small>From GitHub, a Docker image or a database</small></span>
                 @if (!hasAnyDeploy()) {
                   <a routerLink="/help" class="btn btn-ghost btn-sm">How?</a>
                 } @else { <span class="sr-only">Done</span> }
               </li>
               <li [class.done]="hasDomain()">
-                <span class="onboarding-mark" aria-hidden="true">{{ hasDomain() ? '✓' : '4' }}</span>
-                <span class="onboarding-text">Get a public URL<small>Every app gets an HTTPS address</small></span>
+                <span class="first-steps-mark" aria-hidden="true">{{ hasDomain() ? '✓' : '4' }}</span>
+                <span class="first-steps-text">Get a public URL<small>Every app gets an HTTPS address</small></span>
                 @if (!hasDomain()) {
                   <a routerLink="/help" class="btn btn-ghost btn-sm">Learn more</a>
                 } @else { <span class="sr-only">Done</span> }
@@ -155,86 +136,59 @@ type CreateKind = 'empty' | 'github' | 'docker' | 'database';
         }
 
         @if (!auth.isGitHubConnected() && canDeploy() && !isSuspended() && !showOnboarding()) {
-          <div class="pill pill-amber railway-alert github-banner">
+          <div class="pill pill-amber notice github-banner">
             Connect GitHub to deploy straight from your repositories.
             <a routerLink="/account" fragment="github-connect" class="link-inline">Connect GitHub</a>
           </div>
         }
 
         @if (usage(); as u) {
-          <div class="usage-strip panel" [class.usage-over]="isOverPlan()">
-            <div class="usage-strip-item">
-              <span>Projects</span><strong>{{ u.projects }}</strong>
+          <div class="totals panel">
+            <div class="total"><span>Services</span><strong>{{ u.services }}</strong></div>
+            <div class="total" [class.over]="isOver(u.memoryMbUsed, u.memoryMbLimit)">
+              <span>Memory</span><strong>{{ u.memoryMbUsed }} of {{ u.memoryMbLimit }} MB</strong>
             </div>
-            <div class="usage-strip-item">
-              <span>Services</span><strong>{{ u.services }}</strong>
-            </div>
-            <div class="usage-strip-item" [class.over]="isOver(u.memoryMbUsed, u.memoryMbLimit)">
-              <span>RAM</span><strong>{{ u.memoryMbUsed }}/{{ u.memoryMbLimit }}MB</strong>
-            </div>
-            <div class="usage-strip-item">
-              <span>Deploys</span><strong>{{ u.deploymentsThisMonth }}</strong>
-            </div>
+            <div class="total"><span>Deploys this month</span><strong>{{ u.deploymentsThisMonth }}</strong></div>
             <a routerLink="/billing" class="btn btn-ghost btn-sm">View usage</a>
           </div>
           @if (isOverPlan()) {
-            <div class="pill pill-red railway-alert">
-              Free plan resource limit exceeded. Downsize RAM/CPU/storage before creating more.
+            <div class="pill pill-red notice">
+              You are over the limits of your plan. Reduce the memory, CPU or storage of a service before adding more.
               <a routerLink="/billing" class="link-inline">Usage</a>
             </div>
           }
         }
 
-        <div class="railway-toolbar">
-          <div class="railway-toolbar-left">
-            <span class="railway-count">
-              {{ filteredProjects().length }} Project{{ filteredProjects().length === 1 ? '' : 's' }}
-            </span>
-            <app-styled-select
-              class="railway-sort-wrap"
-              [compact]="true"
-              [(value)]="sortBy"
-              [options]="sortOptions"
-            />
-            <button
-              type="button"
-              class="railway-filter-chip"
-              [class.active]="showArchived"
-              (click)="showArchived = !showArchived"
-              [attr.aria-pressed]="showArchived"
-            >
-              Show archived
-            </button>
-          </div>
+        <div class="list-bar">
+          <span class="list-count">{{ filteredProjects().length }} project{{ filteredProjects().length === 1 ? '' : 's' }}</span>
+          <label class="toggle-field"><input type="checkbox" [(ngModel)]="showArchived" /> Show archived</label>
+          <app-styled-select [compact]="true" [(value)]="sortBy" [options]="sortOptions" />
         </div>
 
         @if (loading()) {
-          <div class="railway-grid">
-            @for (i of skeletonSlots; track i) {
-              <article class="railway-card skeleton-card" aria-hidden="true">
-                <div class="skeleton skeleton-title"></div>
-                <div class="skeleton skeleton-line w-70"></div>
-                <div class="skeleton-canvas">
-                  <div class="skeleton skeleton-block"></div>
-                  <div class="skeleton skeleton-block"></div>
-                  <div class="skeleton skeleton-block"></div>
-                </div>
-                <div class="skeleton skeleton-footer"></div>
+          <div class="units">
+            @for (i of skeletonSlots.slice(0, 3); track i) {
+              <article class="unit" aria-hidden="true">
+                <div class="unit-label"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-line w-70"></div></div>
+                <div class="unit-label"><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div></div>
               </article>
             }
           </div>
         } @else {
-          <div class="railway-grid">
+          <div class="units">
             @for (project of filteredProjects(); track project.id) {
-              <article
-                class="railway-card railway-card-clickable"
-                [class.is-archived]="project.status === 'ARCHIVED'"
-                (click)="openProject(project)"
-              >
-                <div class="railway-card-head">
-                  <h3 class="railway-card-title">
-                    <a class="railway-card-title-link" [routerLink]="['/projects', project.id]" (click)="$event.stopPropagation()">{{ project.name }}</a>
+              <article class="unit" [class.is-archived]="project.status === 'ARCHIVED'" (click)="openProject(project)">
+                <div class="unit-label">
+                  <h3 class="unit-title">
+                    <a [routerLink]="['/projects', project.id]" (click)="$event.stopPropagation()">{{ project.name }}</a>
                   </h3>
+                  @if (project.description) {
+                    <p class="unit-desc">{{ project.description }}</p>
+                  }
+                  <p class="unit-meta">
+                    {{ (project.environment || 'production') | titlecase }}@if (project.status === 'ARCHIVED') { · Archived }
+                    @if (project.services.length) { · {{ runningCount(project) }} of {{ project.services.length }} running }
+                  </p>
                   <div class="project-menu" (click)="$event.stopPropagation()">
                     <button
                       type="button"
@@ -255,61 +209,34 @@ type CreateKind = 'empty' | 'github' | 'docker' | 'database';
                     }
                   </div>
                 </div>
-                @if (project.status === 'ARCHIVED') {
-                  <span class="pill pill-amber u-mb-8 u-inline-flex">Archived</span>
-                }
-                @if (project.description) {
-                  <p class="railway-card-desc">{{ project.description }}</p>
-                }
-                <div class="railway-canvas">
-                  @for (svc of project.services.slice(0, 4); track svc.id) {
-                    <div class="railway-service-row" [title]="svc.name + ' · ' + serviceStateLabel(svc.status)">
-                      <span class="railway-service-block {{ sourceToTone(svc.sourceType) }}">
-                        <span class="railway-service-icon">{{ sourceIcon(svc.sourceType) }}</span>
-                      </span>
-                      <span class="railway-service-name">{{ svc.name }}</span>
-                      <span class="svc-state svc-state-{{ serviceStateTone(svc.status) }}">
-                        <span class="svc-state-dot" aria-hidden="true"></span>{{ serviceStateLabel(svc.status) }}
-                      </span>
-                    </div>
+                <ul class="unit-services">
+                  @for (svc of project.services.slice(0, 6); track svc.id) {
+                    <li class="unit-service">
+                      <span class="kind">{{ sourceIcon(svc.sourceType) }}</span>
+                      <span class="unit-service-name" [title]="svc.name">{{ svc.name }}</span>
+                      <span class="state state-{{ serviceStateTone(svc.status) }}">{{ serviceStateLabel(svc.status) }}</span>
+                    </li>
                   }
-                  @if (project.services.length > 4) {
-                    <span class="railway-more">+{{ project.services.length - 4 }} more</span>
+                  @if (project.services.length > 6) {
+                    <li class="unit-none">and {{ project.services.length - 6 }} more</li>
                   }
                   @if (!project.services.length) {
-                    <span class="railway-empty-canvas">No services yet</span>
+                    <li class="unit-none">No services yet. Open the project to add one.</li>
                   }
-                </div>
-                <footer class="railway-card-footer">
-                  <span class="railway-status-dot" [class.online]="hasRunning(project)"></span>
-                  <p-tag
-                    [value]="(project.environment || 'production') | uppercase"
-                    [severity]="envSeverity(project.environment)"
-                    styleClass="railway-env-tag"
-                  />
-                  <span class="railway-footer-sep">·</span>
-                  <span>{{ runningCount(project) }}/{{ project.services.length }} services online</span>
-                </footer>
+                </ul>
               </article>
-            }
-
-            @if (canCreate()) {
-              <button type="button" class="railway-card railway-card-create" (click)="openCreateModal()" [disabled]="!canCreate()">
-                <span class="railway-create-plus">+</span>
-                <span>New Project</span>
-              </button>
             }
           </div>
 
           @if (filteredProjects().length === 0) {
-            <div class="railway-empty panel">
-              <div class="empty-icon">⬡</div>
+            <div class="empty panel">
               @if (searchQuery.trim()) {
                 <p>No projects match “{{ searchQuery.trim() }}”</p>
                 <p class="empty-sub">Try another search term.</p>
               } @else {
                 <p>No projects yet</p>
-                <p class="empty-sub">Click <strong>+ New</strong> to create your first project.</p>
+                <p class="empty-sub">A project groups an app with its databases. Start with a GitHub repository or a Docker image.</p>
+                <button type="button" class="btn btn-primary u-mt-16" (click)="openCreateModal()" [disabled]="!canCreate()">New project</button>
               }
             </div>
           }
@@ -333,11 +260,11 @@ type CreateKind = 'empty' | 'github' | 'docker' | 'database';
           <div class="modal-panel panel create-form-panel" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
             <div class="modal-header">
               <h2>Empty Project</h2>
-              <button type="button" class="btn btn-ghost btn-sm" aria-label="Close" (click)="backToPicker()" [disabled]="creating()">✕</button>
+              <button type="button" class="modal-close" aria-label="Close" (click)="backToPicker()" [disabled]="creating()">✕</button>
             </div>
-            <p class="modal-desc">Create a blank canvas, then add services later.</p>
+            <p class="modal-desc">Create the project now and add its services later.</p>
             @if (createError()) {
-              <div class="pill pill-red railway-alert">{{ createError() }}</div>
+              <div class="pill pill-red notice">{{ createError() }}</div>
             }
             <div class="field field-gap">
               <label for="cb-dash-1">Project Name</label>
@@ -385,11 +312,11 @@ type CreateKind = 'empty' | 'github' | 'docker' | 'database';
             </div>
 
             @if (createError()) {
-              <div class="pill pill-red railway-alert">{{ createError() }}</div>
+              <div class="pill pill-red notice">{{ createError() }}</div>
             }
 
             @if (createKind() === 'github' && !auth.isGitHubConnected()) {
-              <div class="pill pill-amber railway-alert">
+              <div class="pill pill-amber notice">
                 Connect GitHub from Account first, then pick a repository.
                 <a routerLink="/account" fragment="github-connect" class="link-inline-sm">Account</a>
               </div>
@@ -559,10 +486,10 @@ type CreateKind = 'empty' | 'github' | 'docker' | 'database';
         <div class="modal-panel panel create-form-panel" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
           <div class="modal-header">
             <h2>Edit Project</h2>
-            <button type="button" class="btn btn-ghost btn-sm" aria-label="Close" (click)="closeEdit()" [disabled]="savingEdit()">✕</button>
+            <button type="button" class="modal-close" aria-label="Close" (click)="closeEdit()" [disabled]="savingEdit()">✕</button>
           </div>
           @if (editError()) {
-            <div class="pill pill-red railway-alert">{{ editError() }}</div>
+            <div class="pill pill-red notice">{{ editError() }}</div>
           }
           <div class="field field-gap">
             <label for="cb-dash-11">Project Name</label>
@@ -593,7 +520,7 @@ type CreateKind = 'empty' | 'github' | 'docker' | 'database';
         [busy]="deleting()"
         [error]="deleteError()"
         confirmLabel="Delete project permanently"
-        warning="Deletes this project and everything under it. Each service is removed from Portainer and NPM with verification before CloudBase deletes DB rows. If teardown fails, nothing is deleted."
+        warning="Deletes this project with all its services, databases, stored data and history. This cannot be undone. If a service cannot be removed, the project is kept."
         (cancel)="closeDeleteDialog()"
         (confirm)="executeDeleteProject()"
       />
@@ -833,7 +760,7 @@ export class DashboardPageComponent implements OnInit {
       error: err => {
         this.deleting.set(false);
         this.deleteError.set(
-          err?.error?.message ?? 'Delete failed. Nothing was removed from CloudBase until Portainer confirms.'
+          err?.error?.message ?? 'The project could not be deleted completely, so it was kept. Try again in a moment.'
         );
       }
     });
@@ -1188,34 +1115,13 @@ export class DashboardPageComponent implements OnInit {
   }
 
   sourceIcon(type: string): string {
-    return ({ GITHUB: '⊙', DOCKER: '◈', DATABASE: '◉' } as Record<string, string>)[type] ?? '◌';
+    return ({ GITHUB: 'Git', DOCKER: 'Img', DATABASE: 'DB' } as Record<string, string>)[type] ?? '?';
   }
 
   /** Finished setup steps, for the Getting started progress bar. */
   onboardingDone(): number {
     return [this.auth.isGitHubConnected(), this.projects().length > 0, this.hasAnyDeploy(), this.hasDomain()]
       .filter(Boolean).length;
-  }
-
-  envSeverity(env?: string): 'success' | 'info' | 'warn' | 'danger' | 'secondary' | 'contrast' {
-    switch (env) {
-      case 'staging':
-        return 'warn';
-      case 'development':
-        return 'info';
-      // Red is reserved for failures; production is the normal state, not an alarm.
-      case 'production':
-      default:
-        return 'secondary';
-    }
-  }
-
-  sourceToTone(type: string): string {
-    return ({ GITHUB: 'tone-github', DOCKER: 'tone-app', DATABASE: 'tone-db' } as Record<string, string>)[type] ?? '';
-  }
-
-  hasRunning(project: Project): boolean {
-    return project.services.some(s => s.status === 'RUNNING');
   }
 
   runningCount(project: Project): number {

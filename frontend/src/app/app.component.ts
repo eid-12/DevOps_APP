@@ -16,8 +16,8 @@ import { ToastModule } from 'primeng/toast';
     <p-toast position="top-right" [breakpoints]="{ '920px': { width: '92vw' } }" />
     <ngx-spinner
       name="api"
-      bdColor="rgba(2,6,23,0.35)"
-      color="#9bb8d4"
+      bdColor="rgba(242,239,234,0.75)"
+      color="#26231f"
       size="medium"
       [fullScreen]="true"
     >

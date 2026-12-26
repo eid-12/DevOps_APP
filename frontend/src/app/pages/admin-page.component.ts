@@ -30,11 +30,10 @@ const STRONG_PASSWORD = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#._-]).{8,
       <div class="container">
         <div class="page-header">
           <div>
-            <p class="section-label">Admin Console</p>
-            <h1 class="section-title">Platform Governance</h1>
+            <h1 class="section-title">Admin</h1>
             <p class="section-desc">Account, hosting tokens, users, and infrastructure.</p>
           </div>
-          <button class="btn btn-ghost btn-sm" appPressable (click)="refreshActive()">↻ Refresh</button>
+          <button class="btn btn-ghost btn-sm" appPressable (click)="refreshActive()">Refresh</button>
         </div>
 
         <div class="tabs">
@@ -367,7 +366,7 @@ const STRONG_PASSWORD = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#._-]).{8,
                 {{ portainerOk() ? 'Live from Portainer' : 'Portainer offline' }}
               </span>
               <button class="btn btn-ghost btn-sm" (click)="loadPortainerMetrics()" [disabled]="metricsLoading()">
-                {{ metricsLoading() ? 'Refreshing...' : '↻ Refresh metrics' }}
+                {{ metricsLoading() ? 'Refreshing...' : 'Refresh metrics' }}
               </button>
             </div>
 

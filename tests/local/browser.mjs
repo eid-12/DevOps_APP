@@ -76,7 +76,7 @@ try {
   const user = await newPage('user');
   await signIn(user, browserEmail);
   check('user signs in through the real API and lands on the dashboard', /\/dashboard/.test(user.url()));
-  check('dark colour scheme is active', await user.evaluate(() => getComputedStyle(document.documentElement).colorScheme) === 'dark');
+  check('light colour scheme is active', await user.evaluate(() => getComputedStyle(document.documentElement).colorScheme) === 'light');
   const token = await user.evaluate(() => localStorage.getItem('cloudbase.token'));
 
   // 2. create a project through the UI
@@ -95,7 +95,7 @@ try {
   // 3. add a Docker service, choosing a preset from a PrimeNG Select
   step = 'add docker service';
   await user.goto(WEB + '/projects/' + project.id);
-  await user.getByRole('button', { name: /Add Service/ }).first().click(); // header button; an empty project shows a second one
+  await user.getByRole('button', { name: /Add service/i }).first().click(); // header button; an empty project shows a second one
   await user.getByRole('button', { name: /Docker Image/ }).click();
   await user.getByPlaceholder('my-service').fill('web-ui');
   const presetSelect = user.locator('p-select').filter({ hasText: /Custom image/ });
@@ -169,7 +169,7 @@ try {
   const quotaToken = await quotaPage.evaluate(() => localStorage.getItem('cloudbase.token'));
   const emptyProject = await api('POST', '/api/projects', { name: 'browser-empty-' + Date.now().toString(36) }, quotaToken, 201);
   await quotaPage.goto(WEB + '/projects/' + emptyProject.id);
-  const addButtons = quotaPage.getByRole('button', { name: /Add Service/ });
+  const addButtons = quotaPage.getByRole('button', { name: /Add service/i });
   await addButtons.nth(1).waitFor({ timeout: 10000 });
   const states = await addButtons.evaluateAll(bs => bs.map(b => ({ disabled: b.disabled, title: b.title })));
   check('header and empty-state Add Service are both disabled at the plan limit',

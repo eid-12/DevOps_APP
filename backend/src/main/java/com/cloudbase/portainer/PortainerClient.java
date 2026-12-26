@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
@@ -712,13 +713,37 @@ public class PortainerClient {
 
     /** Create a bridge network if missing, then return its inspect document. */
     public Mono<Map<String, Object>> ensureNetwork(String networkName, Map<String, String> labels) {
-        return findNetwork(networkName).switchIfEmpty(webClient.post()
+        return ensureNetwork(networkName, labels, Map.of());
+    }
+
+    private Mono<Map<String, Object>> ensureNetwork(String networkName, Map<String, String> labels,
+                                                    Map<String, String> options) {
+        return findNetwork(networkName).switchIfEmpty(Mono.defer(() -> webClient.post()
                 .uri("/api/endpoints/{eid}/docker/networks/create", endpointId)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("Name", networkName, "Driver", "bridge", "CheckDuplicate", true, "Labels", labels))
+                .bodyValue(Map.of("Name", networkName, "Driver", "bridge", "CheckDuplicate", true,
+                        "Labels", labels, "Options", options))
                 .retrieve()
-                .bodyToMono(MAP_TYPE)
-                .then(Mono.defer(() -> findNetwork(networkName))));
+                .toBodilessEntity()
+                .then()
+                // Another deploy of the same project created it between our look and our create: that is the network we want.
+                .onErrorResume(WebClientResponseException.Conflict.class, e -> Mono.empty())
+                .then(Mono.defer(() -> findNetwork(networkName)))));
+    }
+
+    /** Connect, accepting that another deploy may have connected the same container a moment earlier. */
+    private Mono<Void> connect(String networkName, String container, Map<String, Object> body) {
+        return webClient.post()
+                .uri("/api/endpoints/{eid}/docker/networks/{name}/connect", endpointId, networkName)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .retrieve()
+                .toBodilessEntity()
+                .then()
+                .onErrorResume(WebClientResponseException.class, e -> findNetwork(networkName)
+                        .filter(network -> networkMembers(network).contains(container))
+                        .switchIfEmpty(Mono.error(e))
+                        .then());
     }
 
     /**
@@ -729,13 +754,8 @@ public class PortainerClient {
         if (networkMembers(network).contains(container)) {
             return Mono.empty();
         }
-        return webClient.post()
-                .uri("/api/endpoints/{eid}/docker/networks/{name}/connect", endpointId, networkName)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("Container", container, "EndpointConfig", Map.of("GwPriority", -100)))
-                .retrieve()
-                .toBodilessEntity()
-                .then();
+        return connect(networkName, container,
+                Map.of("Container", container, "EndpointConfig", Map.of("GwPriority", -100)));
     }
 
     /** Container inspect by name; empty when it does not exist. */
@@ -793,25 +813,9 @@ public class PortainerClient {
         if (networkName == null || networkName.isBlank() || ingressContainer == null || ingressContainer.isBlank()) {
             return Mono.error(new IllegalStateException("Project network is not configured"));
         }
-        Mono<Map<String, Object>> inspect = webClient.get()
-                .uri("/api/endpoints/{eid}/docker/networks/{name}", endpointId, networkName)
-                .exchangeToMono(resp -> resp.statusCode().value() == 404
-                        ? resp.releaseBody().then(Mono.<Map<String, Object>>empty())
-                        : resp.statusCode().is2xxSuccessful()
-                        ? resp.bodyToMono(MAP_TYPE)
-                        : resp.releaseBody().then(Mono.error(new IllegalStateException(
-                                "Portainer network inspect HTTP " + resp.statusCode().value()))));
-        Mono<Map<String, Object>> create = webClient.post()
-                .uri("/api/endpoints/{eid}/docker/networks/create", endpointId)
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("Name", networkName, "Driver", "bridge", "CheckDuplicate", true,
-                        "Labels", Map.of("cloudbase.role", "project-network"),
-                        // A fixed host interface prefix lets the host firewall (deploy/egress-guard) match all tenant bridges.
-                        "Options", Map.of("com.docker.network.bridge.name", tenantBridgeName(networkName))))
-                .retrieve()
-                .bodyToMono(MAP_TYPE)
-                .then(inspect);
-        return inspect.switchIfEmpty(create)
+        return ensureNetwork(networkName, Map.of("cloudbase.role", "project-network"),
+                // A fixed host interface prefix lets the host firewall (deploy/egress-guard) match all tenant bridges.
+                Map.of("com.docker.network.bridge.name", tenantBridgeName(networkName)))
                 .flatMap(network -> {
                     List<String> members = networkMembers(network);
                     List<String> foreign = members.stream()
@@ -824,13 +828,7 @@ public class PortainerClient {
                     if (!connectProxy || members.contains(ingressContainer)) {
                         return Mono.empty();
                     }
-                    return webClient.post()
-                            .uri("/api/endpoints/{eid}/docker/networks/{name}/connect", endpointId, networkName)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .bodyValue(Map.of("Container", ingressContainer))
-                            .retrieve()
-                            .toBodilessEntity()
-                            .then();
+                    return connect(networkName, ingressContainer, Map.of("Container", ingressContainer));
                 })
                 .timeout(networkPrepareTimeout, Mono.error(new IllegalStateException(
                         "Timed out preparing project network " + networkName + "; nothing was deployed")))

@@ -1,0 +1,135 @@
+@use 'tokens' as *;
+
+/* ── Page heading, shared by every signed-in page ── */
+.page-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 20px;
+}
+
+.page-title,
+.section-title {
+  margin: 0;
+  font-family: $font-label;
+  font-size: 2.1rem;
+  font-weight: 600;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.page-sub, .section-desc { margin: 4px 0 0; color: var(--muted); }
+.section-label { margin: 0; color: var(--text-2); font-size: 14px; font-weight: 600; }
+.page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.page-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+
+/* ── Bar ── */
+.navbar { position: sticky; top: 0; z-index: 50; background: var(--ink); color: #fff; }
+
+.navbar-inner { position: relative; display: flex; align-items: center; gap: 28px; min-height: 58px; }
+
+// The name is a label stuck on the bar.
+.navbar-brand {
+  padding: 3px 10px 4px;
+  border-radius: var(--radius);
+  background: var(--signal);
+  color: var(--ink);
+  font-family: $font-label;
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.navbar :focus-visible { outline-color: #fff; }
+
+.navbar-menu { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 20px; }
+.navbar-links { display: flex; align-self: stretch; gap: 4px; }
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  min-height: 58px;
+  padding: 4px 12px 0;
+  border-bottom: 4px solid transparent;
+  color: #d0c8bc;
+  font-weight: 500;
+
+  &:hover { color: #fff; }
+  &.active { border-bottom-color: var(--signal); color: #fff; }
+}
+
+.navbar-actions { display: flex; align-items: center; gap: 10px; margin-inline-start: auto; }
+
+.navbar .btn:not(.btn-primary) { border-color: #69635a; background: transparent; color: #fff;
+  &:hover:not(:disabled) { border-color: #fff; background: transparent; }
+}
+
+.navbar-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 200px;
+  padding: 4px 8px;
+  color: #d0c8bc;
+  font-size: 14px;
+  font-weight: 500;
+
+  &:hover, &.active { color: #fff; }
+}
+
+.navbar-user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.navbar-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  background: #4d4841;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.navbar-toggle {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 44px;
+  height: 44px;
+  margin-inline-start: auto;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.navbar-toggle-bar { width: 22px; height: 2px; background: #fff; }
+
+@media (max-width: $bp-tablet) {
+  .navbar-inner { flex-wrap: wrap; gap: 0; }
+  .navbar-toggle { display: flex; }
+  .navbar-menu { display: none; flex: 1 0 100%; flex-direction: column; align-items: stretch; gap: 12px; padding: 4px 0 16px;
+    &.is-open { display: flex; }
+  }
+  .navbar-links { flex-direction: column; gap: 0; }
+  .nav-link { min-height: 46px; padding: 0 10px; border-bottom: 1px solid #4d4841; border-inline-start: 4px solid transparent;
+    &.active { border-bottom-color: #4d4841; border-inline-start-color: var(--signal); }
+  }
+  .navbar-actions { flex-direction: column; align-items: stretch; width: 100%; }
+  .navbar-user { max-width: none; justify-content: center; }
+}
+
+/* ── Footer ── */
+.app-main { min-height: calc(100vh - 140px); }
+.app-shell-footer-hidden .footer { display: none; }
+
+.footer { border-top: 1px solid var(--border-strong); color: var(--muted); font-size: 14px; }
+.footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 32px; padding: 22px 0 30px; }
+.footer-contact { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.footer-contact-link { color: var(--text); text-decoration: underline; text-underline-offset: 3px;
+  &:hover { text-decoration-thickness: 2px; }
+}

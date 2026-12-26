@@ -4,12 +4,10 @@ import { FormsModule, NgForm } from '@angular/forms';
 import { Router, RouterLink, ActivatedRoute } from '@angular/router';
 import qrcode from 'qrcode-generator';
 import { ButtonModule } from 'primeng/button';
-import { InputTextModule } from 'primeng/inputtext';
-import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
 import { AuthService } from '../core/auth.service';
 import { GitHubOAuthService } from '../core/github-oauth.service';
-import { NotificationPrefs, UsageSummary } from '../core/models';
+import { NotificationPrefs } from '../core/models';
 import { AutofocusDirective } from '../shared/directives/autofocus.directive';
 import { PressableDirective } from '../shared/directives/pressable.directive';
 import { TimeAgoPipe } from '../shared/pipes/time-ago.pipe';
@@ -25,33 +23,30 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
     FormsModule,
     RouterLink,
     ButtonModule,
-    InputTextModule,
-    TagModule,
     MessageModule,
     AutofocusDirective,
     PressableDirective,
     TimeAgoPipe
   ],
   template: `
-<div class="page railway-page">
+<div class="page">
   <div class="container account-wrap">
-    <header class="railway-topbar">
+    <header class="page-top">
       <div>
-        <h1 class="railway-page-title">Account</h1>
-        <p class="railway-page-sub">Integrations, security, usage, and preferences</p>
+        <h1 class="page-title">Account</h1>
+        <p class="page-sub">Your sign-in, GitHub connection and notifications</p>
       </div>
-      <div class="railway-topbar-actions flex align-items-center gap-2">
+      <div class="page-actions">
         <a routerLink="/billing" class="btn btn-ghost btn-sm">Usage</a>
-        <p-button label="Dashboard" icon="pi pi-arrow-left" [outlined]="true" size="small" (onClick)="router.navigate(['/dashboard'])" />
+        <a routerLink="/dashboard" class="btn btn-ghost btn-sm">Projects</a>
       </div>
     </header>
 
     @if (message()) {
       <p-message
-        class="mb-3 w-full"
+        class="account-message"
         [severity]="tone() === 'error' ? 'error' : 'success'"
         [text]="message()"
-        styleClass="w-full"
       />
     }
 
@@ -60,10 +55,7 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
       <section id="github-connect" class="panel svc-panel account-span-2">
         <div class="svc-panel-head">
           <h3>GitHub</h3>
-          <p-tag
-            [value]="githubConnected() ? 'Connected' : 'Not connected'"
-            [severity]="githubConnected() ? 'success' : 'warn'"
-          />
+          <span class="state" [class.state-ok]="githubConnected()">{{ githubConnected() ? 'Connected' : 'Not connected' }}</span>
         </div>
 
         @if (githubConnected()) {
@@ -109,7 +101,7 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
           </div>
         } @else if (githubSwitchOpen()) {
           <div class="github-switch-wizard">
-            <p class="pill pill-amber railway-alert pill-block u-mb-14">
+            <p class="pill pill-amber notice pill-block u-mb-14">
               GitHub keeps the old user signed in inside this browser. CloudBase cannot override that.
               Sign out of GitHub first, then connect the new account.
             </p>
@@ -156,23 +148,23 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
               or sign out at github.com/logout first.
             </p>
           } @else {
-            <div class="pill pill-amber railway-alert u-mb-12">
-              GitHub OAuth is not configured. An admin must set the Client ID under Hosting.
+            <div class="pill pill-amber notice u-mb-12">
+              Connecting GitHub is not available yet. An administrator has to set it up first.
             </div>
           }
         }
       </section>
 
-      <!-- Profile (template-driven) -->
+      <!-- Profile -->
       <section class="panel svc-panel">
         <h3>Profile</h3>
         <form #profileForm="ngForm" (ngSubmit)="saveProfile(profileForm)" novalidate>
-          <div class="field flex flex-column gap-2">
+          <div class="field">
             <label for="acc-name">Full name</label>
             <input
               id="acc-name"
               name="name"
-              pInputText
+             
               class="w-full"
               autocomplete="name"
               required
@@ -187,11 +179,11 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
               <small class="auth-error">Name must be 2–80 characters.</small>
             }
           </div>
-          <div class="field flex flex-column gap-2">
+          <div class="field">
             <label for="acc-email">Email</label>
             <input
               id="acc-email"
-              pInputText
+             
               [ngModel]="email"
               [ngModelOptions]="{ standalone: true }"
               name="accountEmail"
@@ -211,11 +203,11 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
         </form>
       </section>
 
-      <!-- Security — Template-Driven Form + pattern attribute (contrast with Auth Reactive Forms) -->
+      <!-- Security — password and two-step sign-in -->
       <section class="panel svc-panel">
         <h3>Security</h3>
         <form #pwdForm="ngForm" (ngSubmit)="savePassword(pwdForm)" novalidate class="account-pwd-form">
-          <div class="field flex flex-column gap-2">
+          <div class="field">
             <label for="acc-cur">Current password</label>
             <input
               id="acc-cur"
@@ -231,7 +223,7 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
               <small class="auth-error">Current password is required.</small>
             }
           </div>
-          <div class="field flex flex-column gap-2">
+          <div class="field">
             <label for="acc-new">New password</label>
             <small class="muted">8 to 72 characters with upper, lower, digit, and special character</small>
             <input
@@ -252,7 +244,7 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
               <small class="auth-error">Password must include upper, lower, digit, and special character.</small>
             }
           </div>
-          <div class="field flex flex-column gap-2">
+          <div class="field">
             <label for="acc-confirm">Confirm new password</label>
             <input
               id="acc-confirm"
@@ -353,62 +345,14 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
         </div>
       </section>
 
-      <!-- Usage — @defer until meters enter the viewport -->
-      <section class="panel svc-panel account-span-2">
-        <div class="svc-panel-head">
-          <h3>Usage</h3>
-          <a routerLink="/billing" class="btn btn-ghost btn-sm">View usage →</a>
-        </div>
-        @defer (on viewport; prefetch on idle) {
-          @if (usage(); as u) {
-            <div class="usage-grid">
-              <div class="usage-card">
-                <span class="metric-label">Projects</span>
-                <strong>{{ u.projects }} / 2</strong>
-                <div class="meter"><span [style.width.%]="pct(u.projects, 2)"></span></div>
-              </div>
-              <div class="usage-card">
-                <span class="metric-label">Services</span>
-                <strong>{{ u.runningServices }}/{{ u.services }} online · max 3</strong>
-                <div class="meter"><span [style.width.%]="pct(u.services, 3)"></span></div>
-              </div>
-              <div class="usage-card">
-                <span class="metric-label">Deployments (month)</span>
-                <strong>{{ u.deploymentsThisMonth }}</strong>
-              </div>
-              <div class="usage-card">
-                <span class="metric-label">CPU</span>
-                <strong>{{ u.cpuMilliUsed }}m / {{ u.cpuMilliLimit }}m</strong>
-                <div class="meter"><span [style.width.%]="pct(u.cpuMilliUsed, u.cpuMilliLimit)"></span></div>
-              </div>
-              <div class="usage-card">
-                <span class="metric-label">Memory</span>
-                <strong>{{ u.memoryMbUsed }} / {{ u.memoryMbLimit }} MB</strong>
-                <div class="meter"><span [style.width.%]="pct(u.memoryMbUsed, u.memoryMbLimit)"></span></div>
-              </div>
-              <div class="usage-card">
-                <span class="metric-label">Storage</span>
-                <strong>{{ u.storageGbUsed }} / {{ u.storageGbLimit }} GB</strong>
-                <div class="meter"><span [style.width.%]="pct(u.storageGbUsed, u.storageGbLimit)"></span></div>
-              </div>
-            </div>
-          } @else {
-            <p class="muted u-py-8">{{ usageError() || 'Loading usage…' }}</p>
-          }
-        } @placeholder {
-          <p class="muted u-py-8">Loading usage…</p>
-        }
-      </section>
-
       <!-- Notifications -->
       <section class="panel svc-panel">
         <h3>Notifications</h3>
         <p class="muted u-text-13 u-mb-12 u-lh-145">
-          In-app alerts always work. Email alerts send when Resend is enabled on this host.
+          You always see alerts here in CloudBase. Choose which ones also go to your email.
         </p>
-        <label class="toggle-field"><input type="checkbox" [(ngModel)]="notif.emailDeployments" /><span>Email on successful deploys</span></label>
-        <label class="toggle-field"><input type="checkbox" [(ngModel)]="notif.emailFailures" /><span>Email on failed deploys</span></label>
-        <label class="toggle-field"><input type="checkbox" [(ngModel)]="notif.emailWeeklyUsage" /><span>Weekly usage summary (saved for later)</span></label>
+        <label class="toggle-field"><input type="checkbox" [(ngModel)]="notif.emailDeployments" /><span>A deploy succeeded</span></label>
+        <label class="toggle-field"><input type="checkbox" [(ngModel)]="notif.emailFailures" /><span>A deploy failed</span></label>
         <div class="modal-actions u-mt-14">
           <button type="button" class="btn btn-primary" (click)="saveNotif()" [disabled]="savingNotif()">
             {{ savingNotif() ? 'Saving…' : 'Save Preferences' }}
@@ -420,8 +364,8 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
       <section class="panel svc-panel">
         <h3>Access status</h3>
         <dl class="svc-dl">
-          <div><dt>Role</dt><dd>{{ auth.user()?.role }}</dd></div>
-          <div><dt>Account</dt><dd>{{ auth.user()?.accountStatus }}</dd></div>
+          <div><dt>Role</dt><dd>{{ auth.user()?.role | titlecase }}</dd></div>
+          <div><dt>Account</dt><dd>{{ auth.user()?.accountStatus | titlecase }}</dd></div>
           <div>
             <dt>Deploy</dt>
             <dd>
@@ -432,7 +376,7 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
           </div>
           @if (!auth.hasDeployAccess() && auth.user()?.role !== 'ADMIN') {
             <div class="u-span-all">
-              <div class="pill pill-red railway-alert pill-block">
+              <div class="pill pill-red notice pill-block">
                 Deploy access is locked. Create, deploy, edit, stop, and delete actions are blocked until an admin clicks Enable Deploy on your account.
               </div>
             </div>
@@ -448,10 +392,6 @@ const STRONG_PASSWORD_PATTERN = '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&#.
         </dl>
       </section>
 
-      <section class="panel svc-panel account-span-2">
-        <div class="svc-panel-head"><h3>API Tokens</h3></div>
-        <p class="muted u-text-13">Deploy from the dashboard or GitHub Actions. Personal CLI tokens are not part of this release.</p>
-      </section>
     </div>
   </div>
 </div>
@@ -468,7 +408,6 @@ export class AccountPageComponent implements OnInit {
   currentPassword = '';
   newPassword = '';
   confirmPassword = '';
-  tokenName = '';
   readonly passwordPattern = STRONG_PASSWORD_PATTERN;
   notif: NotificationPrefs = {
     emailDeployments: true,
@@ -491,8 +430,6 @@ export class AccountPageComponent implements OnInit {
   readonly githubSwitchOpen = signal(false);
   readonly message = signal('');
   readonly tone = signal<'ok' | 'error'>('ok');
-  readonly usage = signal<UsageSummary | null>(null);
-  readonly usageError = signal('');
 
   ngOnInit() {
     const user = this.auth.user();
@@ -503,13 +440,6 @@ export class AccountPageComponent implements OnInit {
     this.name = user.name;
     this.email = user.email;
     this.notif = { ...(user.notifications ?? this.notif) };
-    this.auth.usage().subscribe({
-      next: u => {
-        this.usage.set(u);
-        this.usageError.set('');
-      },
-      error: () => this.usageError.set('Could not load usage')
-    });
 
     // Deep-link from create flow: land on Account GitHub section — do NOT auto-redirect to github.com
     if (this.route.snapshot.queryParamMap.get('connect') === 'github' && !this.githubConnected()) {
@@ -522,10 +452,6 @@ export class AccountPageComponent implements OnInit {
 
   githubConnected(): boolean {
     return !!this.auth.user()?.github?.connected;
-  }
-
-  pct(used: number, limit: number): number {
-    return Math.min(100, Math.round((used / Math.max(1, limit)) * 100));
   }
 
   connectGitHubOAuth() {

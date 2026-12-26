@@ -1,172 +1,67 @@
-:host {
-  display: block;
-}
+:host { display: block; }
 
-.field-label {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted-light);
-  letter-spacing: 0.04em;
-}
-
-.auth-tabs {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 22px;
-  padding: 4px;
-  border-radius: 12px;
-  background: rgba(2, 6, 23, 0.45);
-  border: 1px solid rgba(148, 163, 184, 0.1);
-}
-
-.auth-tab {
-  flex: 1;
-  border: 0;
-  background: transparent;
-  color: var(--muted-light);
-  font-size: 13px;
-  font-weight: 600;
-  padding: 9px 8px;
-  border-radius: 9px;
-  cursor: pointer;
-
-  &.is-active {
-    background: rgba(196, 181, 253, 0.16);
-    color: #f5f3ff;
-    box-shadow: inset 0 0 0 1px rgba(196, 181, 253, 0.28);
-  }
-}
-
-.auth-form-title {
-  margin: 0 0 6px;
-  font-size: 1.35rem;
-  letter-spacing: -0.02em;
-}
-
-.auth-form-sub {
-  margin: 0 0 22px;
-  font-size: 0.92rem;
-}
-
-.auth-form {
-  display: grid;
-  gap: 16px;
-}
-
-.auth-label-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-
-  label {
-    margin: 0;
-  }
-}
+.auth-form-title { margin: 0 0 4px; font-size: 1.3rem; }
+.auth-form-sub { margin: 0 0 20px; }
+.auth-form { display: grid; gap: 16px; }
+.auth-label-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
 .password-wrap {
   position: relative;
-  display: block;
 
-  input {
-    width: 100%;
-    padding-right: 44px;
-  }
+  input { padding-right: 48px !important; }
 }
 
 .password-toggle {
   position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 0;
+  right: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 100%;
   border: 0;
   background: transparent;
-  color: var(--muted-light);
+  color: var(--muted);
   cursor: pointer;
-  padding: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 
-  &:hover {
-    color: var(--text);
-  }
+  &:hover { color: var(--text); }
+  &:focus-visible { outline-offset: -3px; }
 }
 
 .password-rules {
-  list-style: none;
-  margin: 4px 0 0;
-  padding: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px 12px;
-  margin-top: 10px;
-  font-size: 12px;
+  margin: 6px 0 0;
+  padding: 0;
   color: var(--muted);
+  font-size: 13px;
+  list-style: none;
 
   @media (max-width: 420px) { grid-template-columns: 1fr; }
 
-  li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    transition: color 0.2s;
-  }
+  li { display: flex; align-items: center; gap: 8px; }
 
-  // Empty ring until the rule is met, then a green check: progress is visible while typing.
-  li::before {
-    content: '';
-    flex: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    border: 1.5px solid rgba(255, 255, 255, 0.22);
-    box-sizing: border-box;
-  }
-
-  li.ok {
-    color: var(--accent-light);
-  }
-
-  li.ok::before {
-    content: '✓';
-    display: grid;
-    place-items: center;
-    border-color: transparent;
-    background: rgba(52, 211, 153, 0.2);
-    color: var(--accent);
-    font-size: 10px;
-    font-weight: 800;
-  }
+  // An empty box until the rule is met, then a filled one: progress is visible while typing.
+  li::before { content: ''; flex: none; display: grid; place-items: center; width: 14px; height: 14px; border: 1px solid var(--border-strong); }
+  li.ok { color: var(--ok); }
+  li.ok::before { content: '✓'; border-color: var(--ok); background: var(--ok); color: #fff; font-size: 10px; font-weight: 600; }
 }
 
 .auth-link {
+  padding: 2px 0;
   border: 0;
   background: transparent;
-  color: var(--primary-light);
-  font-size: 12px;
+  color: var(--text);
+  font-size: inherit;
   font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
-  padding: 0;
 
-  &:hover {
-    text-decoration: underline;
-  }
+  &:hover { text-decoration-thickness: 2px; }
 }
 
-.auth-error {
-  color: #fca5a5;
-  font-size: 12px;
-}
-
-.auth-submit {
-  width: 100%;
-  margin-top: 4px;
-}
-
-.auth-switch {
-  margin: 20px 0 0;
-  text-align: center;
-  font-size: 0.88rem;
-}
+.auth-label-row .auth-link { font-size: 13px; }
+.auth-submit { width: 100%; min-height: 46px; }
+.auth-switch { margin: 18px 0 0; line-height: 1.8; }

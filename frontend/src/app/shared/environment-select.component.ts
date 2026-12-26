@@ -2,22 +2,19 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SelectModule } from 'primeng/select';
-import { TagModule } from 'primeng/tag';
 import { ProjectEnvironment } from '../core/models';
 
 interface EnvOption {
   label: string;
   value: ProjectEnvironment;
-  short: string;
   hint: string;
   icon: string;
-  severity: 'success' | 'warn' | 'info' | 'danger' | 'secondary' | 'contrast';
 }
 
 @Component({
   selector: 'app-environment-select',
   standalone: true,
-  imports: [CommonModule, FormsModule, SelectModule, TagModule],
+  imports: [CommonModule, FormsModule, SelectModule],
   template: `
     <p-select
       [options]="options"
@@ -38,7 +35,6 @@ interface EnvOption {
           <div class="cb-env-selected flex align-items-center gap-2">
             <i [class]="item.icon" aria-hidden="true"></i>
             <span class="cb-env-selected-label">{{ item.label }}</span>
-            <p-tag [value]="item.short" [severity]="item.severity" styleClass="cb-env-tag" />
           </div>
         } @else {
           <span class="cb-env-selected-label">{{ placeholder }}</span>
@@ -55,7 +51,6 @@ interface EnvOption {
               <small class="cb-env-option-hint">{{ item.hint }}</small>
             </div>
           </div>
-          <p-tag [value]="item.short" [severity]="item.severity" styleClass="cb-env-tag" />
         </div>
       </ng-template>
     </p-select>
@@ -71,26 +66,20 @@ export class EnvironmentSelectComponent {
     {
       label: 'Production',
       value: 'production',
-      short: 'PROD',
       hint: 'Live traffic · highest care',
       icon: 'pi pi-globe',
-      severity: 'danger'
     },
     {
       label: 'Staging',
       value: 'staging',
-      short: 'STG',
       hint: 'Pre-release / QA',
       icon: 'pi pi-server',
-      severity: 'warn'
     },
     {
       label: 'Development',
       value: 'development',
-      short: 'DEV',
       hint: 'Local experiments',
       icon: 'pi pi-code',
-      severity: 'info'
     }
   ];
 

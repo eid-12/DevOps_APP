@@ -1,0 +1,160 @@
+@use 'tokens' as *;
+
+/* ── Projects list: each project is one unit in the rack, its services are the rows inside it ── */
+.search { position: relative; width: 280px; max-width: 100%;
+  input { padding-right: 64px; }
+}
+
+.search-kbd {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  background: var(--sunken);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.list-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 28px 0 12px; }
+.list-count { font-weight: 600; }
+.list-bar app-styled-select { margin-inline-start: auto; }
+
+.units { display: grid; gap: 14px; }
+
+.unit {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+
+  &:hover { border-color: var(--ink); }
+  &.is-archived { background: var(--sunken); }
+}
+
+.unit-label { position: relative; display: grid; align-content: start; gap: 6px; padding: 18px 56px 18px 20px; }
+.unit-title { margin: 0; font-family: $font-label; font-size: 1.5rem; overflow-wrap: anywhere;
+  a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+}
+.unit-desc { margin: 0; color: var(--text-2); overflow-wrap: anywhere; }
+.unit-meta { margin: 0; color: var(--muted); font-size: 13.5px; }
+.unit-label .project-menu { position: absolute; top: 14px; right: 14px; }
+
+.unit-services { margin: 0; padding: 0; border-inline-start: 1px solid var(--border); list-style: none; }
+
+.unit-service {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 6px 18px 6px 14px;
+
+  + .unit-service { border-top: 1px solid var(--border); }
+}
+
+.unit-service-name { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.unit-none { padding: 18px 20px; color: var(--muted); }
+
+// What a service is made from: Git, image or database.
+.kind {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 40px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-family: $font-mono;
+  font-size: 12px;
+}
+
+@media (max-width: $bp-md) {
+  .unit { grid-template-columns: 1fr; }
+  .unit-services { border-inline-start: 0; border-top: 1px solid var(--border); }
+  .search { width: 100%; }
+}
+
+/* ── Account totals ── */
+.totals { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 32px; padding: 12px 20px;
+  .btn { margin-inline-start: auto; }
+}
+.total { display: flex; align-items: baseline; gap: 8px;
+  span { color: var(--muted); font-size: 14px; }
+  strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+  &.over strong { color: var(--danger); }
+}
+
+/* ── First steps ── */
+.first-steps { margin-bottom: 16px; padding: 18px 20px 8px; }
+.first-steps-head { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  h2 { margin: 0; font-size: 1.1rem; }
+  p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+}
+.first-steps-list { margin: 12px 0 0; padding: 0; list-style: none;
+  li { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; border-top: 1px solid var(--border); }
+  .btn { margin-inline-start: auto; }
+  .done { min-height: 40px; color: var(--muted);
+    small { display: none; }
+  }
+}
+.first-steps-mark { display: inline-grid; flex: none; place-items: center; width: 24px; height: 24px; border: 1px solid var(--ink); font-size: 13px; font-weight: 600;
+  .done & { border-color: var(--ok); background: var(--ok); color: #fff; }
+}
+.first-steps-text { font-weight: 600;
+  small { display: block; color: var(--muted); font-weight: 400; font-size: 13.5px; }
+}
+
+/* ── One project: its services ── */
+.services { display: grid; gap: 14px; }
+
+.service {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 24px;
+  padding: 16px 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+
+  &:not(.skeleton-card) { cursor: pointer; }
+  &:not(.skeleton-card):hover { border-color: var(--ink); }
+}
+
+.service-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.service-name { overflow: hidden; font-family: $font-label; font-size: 1.3rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.service-facts { display: flex; flex-wrap: wrap; gap: 2px 22px; margin-top: 8px; color: var(--muted); font-size: 14px;
+  .mono { overflow-wrap: anywhere; }
+}
+.service-url { color: var(--text); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.service-url-off { color: var(--muted); font-weight: 400; text-decoration: none; }
+.service-actions { display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: flex-end; gap: 6px; cursor: default; }
+.service-deploy { grid-column: 1 / -1; cursor: default; }
+.services .skeleton-card { grid-template-columns: 1fr; }
+
+@media (max-width: $bp-lg) {
+  .service { grid-template-columns: minmax(0, 1fr); }
+  .service-actions { justify-content: flex-start; }
+}
+
+/* ── Sign-in ── */
+.auth-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 72px; align-items: start; padding: 36px 0; max-width: 1000px; }
+.auth-side { padding-top: 26px; }
+.auth-side .section-title { margin-top: 8px; font-size: clamp(2.1rem, 4vw, 3rem); }
+.auth-side .section-desc { margin-top: 14px; color: var(--text-2); font-size: 1.05rem; line-height: 1.6; }
+.auth-points { margin: 26px 0 0; padding: 0; list-style: none;
+  li { padding: 12px 0; border-top: 1px solid var(--border-strong); }
+}
+.auth-form-panel { padding: 12px 26px 26px; border-color: var(--ink); }
+
+@media (max-width: $bp-lg) {
+  // On a phone the form is the point of the page: show it first, the welcome text after it.
+  .auth-layout { grid-template-columns: 1fr; gap: 24px; padding: 8px 0; }
+  .auth-form-panel { order: -1; padding: 8px 18px 22px; }
+}

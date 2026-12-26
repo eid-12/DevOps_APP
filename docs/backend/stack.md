@@ -56,7 +56,7 @@ Clients that go out over this stack:
 | `NpmClient` | Nginx Proxy Manager (`/api/tokens`, proxy hosts) |
 | `GitHubOAuthClient` | GitHub OAuth + user REST |
 | `GitHubRepoClient` | GitHub Contents + Hooks |
-| `DeploymentOrchestrator` `publicHttp` | Verify step: GET the public tenant URL |
+| `AppHealthProbe` | Verify step: GET the public tenant URL |
 
 Portainer and NPM rebuild their `WebClient` when Admin Hosting settings change (`PlatformSettingsService` listeners).
 
@@ -80,7 +80,7 @@ Publisher: `DeploymentEventPublisher` (`SimpMessagingTemplate`).
 | Topic | Payload |
 |-------|---------|
 | `/topic/deployments/{serviceId}` | status, stage, errorMessage, timestamps |
-| `/topic/services/{projectId}` | service status for the project canvas |
+| `/topic/services/{projectId}` | service status for the project page |
 | `/topic/logs/{serviceId}` | one log line + timestamp |
 
 Subscribe regex on the interceptor is `/topic/(deployments\|logs)/{serviceId}`. Password-reset and OAuth-state JWTs are rejected (`purpose` claim). If the socket drops, the SPA still polls HTTP logs/status.
@@ -145,8 +145,13 @@ CloudBase writes no GitHub Actions secrets. Tenant builds publish to the reposit
 | Package | Job |
 |---------|-----|
 | `controller` | HTTP surface only |
-| `service` + `service.impl` | Rules: ownership, quotas, deploy gate |
-| `DeploymentOrchestrator` | Portainer stack + NPM host + deployment rows |
+| `service` + `service.impl` | Accounts, admin, audit, notifications, quotas, platform settings |
+| `service.project` | Projects and their shared variables |
+| `service.app` | One service: create, change, runtime actions, database connection |
+| `service.deploy` | `DeploymentService` accepts a deploy, `DeploymentLauncher` queues it, `DeploymentPipeline` runs it, `DeploymentRecorder` stores each step; also webhooks, teardown and recovery after a restart |
+| `service.domain` | Platform addresses, vanity names, custom domains, routing |
+| `service.support` | Shared by the above: `AccessGuard` (ownership and deploy gate), idempotency, after-commit work |
+| `http` | Time limits for every outgoing call |
 | `portainer` | Compose YAML + Portainer HTTP |
 | `npm` | Proxy hosts + TLS |
 | `github` | OAuth, repo bootstrap (Dockerfile, workflow, webhook) |
@@ -156,6 +161,15 @@ CloudBase writes no GitHub Actions secrets. Tenant builds publish to the reposit
 | `entity` / `repository` | JPA |
 | `dto` | Request/response records |
 | `model` | Enums + API-facing records (not tables) |
+
+Controllers never touch repositories, and services never depend on controllers; `LayeringTest` (ArchUnit) fails the
+build when a class breaks this.
+
+## Failure behaviour
+
+- Database down: 503 with `Retry-After`, never a false sign-out. Portainer and NPM calls have connect and response limits.
+- API restarted during a deploy: the deploy continues or is closed when the API is back.
+- Two services of a new project deployed together: both use the one project network, whichever creates it.
 
 ## What we did **not** take
 

@@ -1,67 +1,71 @@
-// Design tokens — SCSS source of truth. CSS custom properties stay for runtime/theming.
+// Calm and warm: charcoal on stone, straight edges, and one clay orange.
+// Orange means "you can act here" and nothing else. Green, blue, ochre and red only ever report a state.
 
-// 'Inter Variable' is self-hosted via @fontsource-variable/inter (angular.json styles).
-// PrimeNG 17's bundled "Inter var" woff2 is corrupt upstream, so it must never be referenced.
-$font-sans: 'Inter Variable', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-$font-mono: 'Cascadia Code', 'Consolas', 'Courier New', ui-monospace, SFMono-Regular, Menlo, monospace;
-
-$bg: #0b0d10;
-$surface: #111217;
-$surface-soft: #15171c;
-$surface-elevated: #1a1d24;
-$border: rgba(255, 255, 255, 0.08);
-$border-strong: rgba(255, 255, 255, 0.14);
-$text: #ededed;
-$muted: #8a8f98;
-$muted-light: #a8adb7;
-$primary: #c4b5fd;
-$primary-light: #ddd6fe;
-$violet: #a78bfa;
-$accent: #34d399;
-$accent-light: #6ee7b7;
-$danger: #f87171;
-$amber: #fbbf24;
-$ok: #3d9a6a;
-
-$radius: 10px;
-$radius-lg: 12px;
-$shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
-$glow: none;
-$canvas-dot: rgba(255, 255, 255, 0.045);
+$font-sans: 'IBM Plex Sans', 'IBM Plex Sans Arabic', 'Segoe UI', system-ui, sans-serif;
+$font-label: 'IBM Plex Sans Condensed', 'IBM Plex Sans Arabic', 'Arial Narrow', 'Segoe UI', sans-serif;
+$font-mono: 'IBM Plex Mono', Consolas, Menlo, monospace;
 
 $bp-sm: 480px;
 $bp-md: 640px;
 $bp-tablet: 768px;
 $bp-lg: 900px;
-$bp-xl: 1024px;
-$bp-2xl: 1200px;
 
 $space-scale: 0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 28, 32, 48;
 
 :root {
-  // Overrides the PrimeNG theme's :root font so its broken "Inter var" face is never downloaded.
+  color-scheme: light;
+  // Also the PrimeNG theme's font, whose own "Inter var" file is broken upstream and must not be requested.
   font-family: $font-sans;
   --font-family: #{$font-sans};
-  --bg: #{$bg};
-  --surface: #{$surface};
-  --surface-soft: #{$surface-soft};
-  --surface-elevated: #{$surface-elevated};
-  --border: #{$border};
-  --border-strong: #{$border-strong};
-  --text: #{$text};
-  --muted: #{$muted};
-  --muted-light: #{$muted-light};
-  --primary: #{$primary};
-  --primary-light: #{$primary-light};
-  --violet: #{$violet};
-  --accent: #{$accent};
-  --accent-light: #{$accent-light};
-  --danger: #{$danger};
-  --amber: #{$amber};
-  --ok: #{$ok};
-  --radius: #{$radius};
-  --radius-lg: #{$radius-lg};
-  --shadow: #{$shadow};
-  --glow: #{$glow};
-  --canvas-dot: #{$canvas-dot};
+  --font-label: #{$font-label};
+  --font-mono: #{$font-mono};
+
+  --bg: #f2efea;
+  --surface: #fffdfa;
+  --sunken: #f8f5f0;
+  --tint: rgba(38, 35, 31, 0.06);
+  --ink: #26231f;
+  --text: #26231f;
+  --text-2: #4d4841;
+  --muted: #69635a;
+  --border: #dad3c8;
+  --border-strong: #978e80;
+
+  --signal: #d98a56;
+  --signal-press: #cb7a45;
+  --focus: #26231f;
+
+  --ok: #2f6b4a;
+  --ok-bg: #e4eee6;
+  --ok-line: #a3c2ae;
+  --busy: #3a5f85;
+  --busy-bg: #e4ebf2;
+  --busy-line: #a6bbd0;
+  --warn: #775408;
+  --warn-bg: #f6ecd4;
+  --warn-line: #d3bb84;
+  --danger: #a2362c;
+  --danger-bg: #f6e5e1;
+  --danger-line: #d9aaa2;
+
+  --radius: 3px;
+  --shadow: 0 10px 28px rgba(38, 35, 31, 0.18);
+}
+
+// Program output (logs, terminal) stays light-on-dark, like the screens it comes from.
+@mixin screen {
+  --surface: #26231f;
+  --sunken: #26231f;
+  --tint: rgba(255, 255, 255, 0.08);
+  --text: #f2efea;
+  --text-2: #d0c8bc;
+  --muted: #aba294;
+  --border: #4d4841;
+  --border-strong: #978e80;
+  --ok: #93c7a6;
+  --busy: #a3c0dd;
+  --warn: #e2b98f;
+  --danger: #e7a097;
+  background: #26231f;
+  color: var(--text);
 }
