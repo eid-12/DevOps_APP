@@ -11,6 +11,7 @@ import com.cloudbase.repository.DeploymentRepository;
 import com.cloudbase.service.ContainerRuntimeService;
 import com.cloudbase.service.ServiceMetricsService;
 import com.cloudbase.service.support.AccessGuard;
+import com.cloudbase.service.support.TimedLine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
@@ -84,8 +85,10 @@ public class ServiceRuntimeService {
             for (String raw : latest.getLogs().split("\\R")) {
                 if (out.size() >= maxLines) break;
                 if (raw.isBlank()) continue;
-                time = time.plusMillis(50); // lines carry no date of their own; this keeps their order
-                out.add(line(latest.getId() + "-" + out.size(), time, levelOf(raw), "deploy", raw.trim()));
+                TimedLine line = TimedLine.parse(raw.trim());
+                // Lines of earlier releases carry no date; this keeps their order.
+                time = line.time() == null ? time.plusMillis(50) : line.time();
+                out.add(line(latest.getId() + "-" + out.size(), time, levelOf(line.message()), "deploy", line.message()));
             }
         }
         return out;

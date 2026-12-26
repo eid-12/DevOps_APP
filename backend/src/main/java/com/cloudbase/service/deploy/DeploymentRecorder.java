@@ -8,14 +8,14 @@ import com.cloudbase.repository.DeploymentRepository;
 import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.service.CustomerMessages;
 import com.cloudbase.service.DeploymentEventPublisher;
+import com.cloudbase.service.support.TimedLine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,7 +32,6 @@ import java.util.function.Consumer;
 public class DeploymentRecorder {
 
     private static final Logger log = LoggerFactory.getLogger(DeploymentRecorder.class);
-    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault());
 
     private final DeploymentRepository deployments;
     private final ServiceRepository services;
@@ -215,7 +214,7 @@ public class DeploymentRecorder {
             case "failed" -> "Failed";
             default -> stage;
         };
-        return "[" + CLOCK.format(Instant.now()) + "] [" + title + "] " + message;
+        return new TimedLine(Instant.now().truncatedTo(ChronoUnit.SECONDS), "[" + title + "] " + message).toString();
     }
 
     private static String append(String log, String line) {

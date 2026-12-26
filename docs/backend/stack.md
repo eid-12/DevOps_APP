@@ -16,7 +16,7 @@ Netty is **not** the public HTTP server. It is the client used to talk *out*.
 | Piece | Version / choice | Where |
 |-------|------------------|--------|
 | Language | Java **17** | `backend/pom.xml` `<java.version>` |
-| Framework | Spring Boot **3.3.2** | parent POM |
+| Framework | Spring Boot **3.5.16** | parent POM |
 | Build | Maven 3.6.3+ on JDK 17–25 (Enforcer); Lombok 1.18.42 as an explicit annotation processor | `backend/pom.xml` |
 | Process | `java -jar app.jar` | `backend/Dockerfile` (Temurin 17 JRE Alpine) |
 | Profile | `prod` in the image | `SPRING_PROFILES_ACTIVE=prod` |
@@ -52,7 +52,7 @@ Clients that go out over this stack:
 
 | Class | Talks to |
 |-------|----------|
-| `PortainerClient` | Portainer HTTP API (stacks, logs, stats, exec) |
+| `PortainerConnection` | Portainer HTTP API; shared by `StackClient`, `ContainerClient`, `ImageClient`, `NetworkClient`, `VolumeClient` and `HostClient`, one per kind of thing |
 | `NpmClient` | Nginx Proxy Manager (`/api/tokens`, proxy hosts) |
 | `GitHubOAuthClient` | GitHub OAuth + user REST |
 | `GitHubRepoClient` | GitHub Contents + Hooks |
@@ -82,6 +82,8 @@ Publisher: `DeploymentEventPublisher` (`SimpMessagingTemplate`).
 | `/topic/deployments/{serviceId}` | status, stage, errorMessage, timestamps |
 | `/topic/services/{projectId}` | service status for the project page |
 | `/topic/logs/{serviceId}` | one log line + timestamp |
+
+Payloads are the records in `dto/LiveEvents`.
 
 Subscribe regex on the interceptor is `/topic/(deployments\|logs)/{serviceId}`. Password-reset and OAuth-state JWTs are rejected (`purpose` claim). If the socket drops, the SPA still polls HTTP logs/status.
 
@@ -145,24 +147,28 @@ CloudBase writes no GitHub Actions secrets. Tenant builds publish to the reposit
 | Package | Job |
 |---------|-----|
 | `controller` | HTTP surface only |
-| `service` + `service.impl` | Accounts, admin, audit, notifications, quotas, platform settings |
+| `service` | Audit, notifications, quotas, platform settings, metrics, clean-up |
+| `service.account` | Sign-in, registration, passwords, two-step sign-in, profile, linked GitHub account |
+| `service.admin` | User administration, hosting settings and their rules, platform overview |
+| `service.ci` | What CloudBase writes to a tenant repository: Dockerfile, workflow, webhook |
 | `service.project` | Projects and their shared variables |
 | `service.app` | One service: create, change, runtime actions, database connection |
 | `service.deploy` | `DeploymentService` accepts a deploy, `DeploymentLauncher` queues it, `DeploymentPipeline` runs it, `DeploymentRecorder` stores each step; also webhooks, teardown and recovery after a restart |
 | `service.domain` | Platform addresses, vanity names, custom domains, routing |
 | `service.support` | Shared by the above: `AccessGuard` (ownership and deploy gate), idempotency, after-commit work |
 | `http` | Time limits for every outgoing call |
-| `portainer` | Compose YAML + Portainer HTTP |
+| `portainer` | Compose YAML; Portainer HTTP, answers read into typed records |
 | `npm` | Proxy hosts + TLS |
-| `github` | OAuth, repo bootstrap (Dockerfile, workflow, webhook) |
-| `email` | Resend + rate limit |
+| `github` | GitHub HTTP: OAuth, repository files, webhooks |
+| `email` | Resend, the look of every email (`EmailPage`), rate limit |
 | `security` | JWT + filter + `SecurityConfig` |
 | `config` | CORS, WebClient/Netty, WebSocket, boot runners, errors |
 | `entity` / `repository` | JPA |
 | `dto` | Request/response records |
 | `model` | Enums + API-facing records (not tables) |
 
-Controllers never touch repositories, and services never depend on controllers; `LayeringTest` (ArchUnit) fails the
+Controllers never touch repositories and answer with typed records, never a `Map`; services never depend on
+controllers; dependencies come through constructors. `LayeringTest` (ArchUnit) fails the
 build when a class breaks this.
 
 ## Failure behaviour

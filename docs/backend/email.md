@@ -105,10 +105,11 @@ Live currently has email on (`emailEnabled: true` on app-config) with the mawrid
 
 | File | Job |
 |------|-----|
-| `backend/.../email/ResendEmailService.java` | HTTPS send, subjects, HTML, 15-minute copy in the code mail |
+| `backend/.../email/ResendEmailService.java` | HTTPS send, subjects and texts |
+| `backend/.../email/EmailPage.java` | Layout and colours of every email; escapes all text |
 | `backend/.../email/ResendProperties.java` | From / domain / admin-notify / app-base-url |
 | `backend/.../email/EmailRateLimiter.java` | 60s; **5/hour** per inbox, per IP, and site-wide; slot before Resend |
-| `backend/.../service/impl/AuthServiceImpl.java` | Register / verify / resend / forgot; `CODE_TTL_MINUTES = 15` |
+| `backend/.../service/account/RegistrationService.java`, `PasswordService.java` | Register, verify, resend; forgot and reset |
 | `backend/.../security/JwtService.java` | Session 2h (via properties), reset 30m, OAuth state 10m |
 | `backend/.../security/JwtAuthFilter.java` | Reset/OAuth JWTs cannot become a session |
-| `frontend/.../auth-page.component.ts` | 6-digit `^\d{6}$`, cooldown 60s, `emailEnabled` copy |
+| `frontend/src/app/features/auth/` | 6-digit `^\d{6}$`, cooldown 60s, `emailEnabled` copy |

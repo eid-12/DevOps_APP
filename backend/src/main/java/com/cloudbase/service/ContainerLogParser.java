@@ -1,9 +1,9 @@
 package com.cloudbase.service;
 
 import com.cloudbase.dto.RuntimeDtos.LogLine;
+import com.cloudbase.service.support.TimedLine;
 
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -23,24 +23,11 @@ final class ContainerLogParser {
             if (text.isEmpty()) {
                 continue;
             }
-            // Docker puts the time it received the line in front: 2026-01-01T12:00:00.000000000Z message
-            int space = text.indexOf(' ');
-            String time = space > 0 ? text.substring(0, space) : text;
-            boolean timed = isTime(time);
-            String message = !timed ? text : space > 0 ? text.substring(space + 1) : "";
-            lines.add(new LogLine("log-" + (lines.size() + 1), timed ? time : Instant.now().toString(), levelOf(message),
-                    null, message));
+            TimedLine line = TimedLine.parse(text);
+            Instant time = line.time() == null ? Instant.now() : line.time();
+            lines.add(new LogLine("log-" + (lines.size() + 1), time.toString(), levelOf(line.message()), null, line.message()));
         }
         return lines;
-    }
-
-    private static boolean isTime(String text) {
-        try {
-            Instant.parse(text);
-            return true;
-        } catch (DateTimeParseException e) {
-            return false;
-        }
     }
 
     /** A guess from the words in it: programs print errors in every possible format. */

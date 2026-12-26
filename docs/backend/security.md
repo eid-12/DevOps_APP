@@ -63,7 +63,7 @@ Admin Hosting shows “configured” hints, not the raw secret, unless I type a 
 
 ## Runtime isolation
 
-- Compose CPU and memory limits per service
+- Compose CPU, memory and process limits for every service, databases included (applied on the next deploy)
 - Start command is argv (no `sh -c`)
 - Volume paths cannot target `/etc`, `/proc`, and similar
 - Tenant containers are not given the Docker socket

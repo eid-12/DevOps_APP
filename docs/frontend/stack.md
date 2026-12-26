@@ -16,6 +16,19 @@ Angular SPA (`frontend/`). Screens and journeys: [product.md](product.md). Backe
 | Local serve | `ng serve` on `:4200`, proxy `/api` and `/ws` → `:8080` (`proxy.conf.json`) |
 | Production | nginx image, listen **3000** |
 
+## Code layout (`frontend/src/app`)
+
+| Folder | Holds |
+|--------|-------|
+| `core` | API clients, session, interceptors, models: one instance for the whole app |
+| `shared` | Components and functions more than one feature uses |
+| `features/<name>` | One screen each: a page that arranges small components, and a `data` folder with its state and rules |
+| `layouts` | The frame around every page |
+
+A page's state lives in a store it provides (`service.store.ts`), so tabs share one copy. Components are standalone,
+`OnPush` and signal-based. Rules that can be wrong are plain functions with a `.spec.ts` beside them; `npm test` runs
+them (Vitest) and so does CI.
+
 There is no NgRx. App state is services + interceptors (`frontend/src/app/core/`).
 
 ## Talking to the API
@@ -27,7 +40,7 @@ There is no NgRx. App state is services + interceptors (`frontend/src/app/core/`
 | Loading | `loading.interceptor.ts` | Global spinner |
 | Config | `app-config.service.ts` | `GET /api/public/app-config` at boot |
 | Auth | `auth.service.ts` | Login, JWT in `localStorage`, `/auth/me` |
-| Projects | `project.service.ts` | CRUD, deploy, logs, domains |
+| Projects | `projects-api.service.ts` | CRUD, deploy, logs, domains |
 | Admin | `admin.service.ts` | Users, hosting, audit |
 | GitHub | `github-oauth.service.ts` | Browser OAuth; secret stays on the API |
 

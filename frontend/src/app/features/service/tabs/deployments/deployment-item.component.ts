@@ -4,6 +4,7 @@ import { deployFailureReason } from '@core/friendly-error';
 import { Deployment, DeploymentStatus, ServiceSourceType } from '@core/models';
 import { DeployProgressComponent } from '@shared/ui/deploy-progress.component';
 import { deployProgress } from '@shared/deployment-progress';
+import { localTime } from '@shared/log-time';
 
 const LABELS: Record<DeploymentStatus, string> = {
   QUEUED: 'Queued',
@@ -74,5 +75,5 @@ export class DeploymentItemComponent {
   protected readonly failure = computed(() => this.failed() && deployFailureReason(this.deployment().errorMessage));
   protected readonly progress = computed(() => deployProgress(this.deployment(), this.source()));
   protected readonly log = computed(() =>
-    (this.deployment().logs ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(-LOG_LINES).join('\n'));
+    (this.deployment().logs ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(-LOG_LINES).map(localTime).join('\n'));
 }

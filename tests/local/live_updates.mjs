@@ -1,6 +1,9 @@
 // Live updates end to end: STOMP over the API's raw WebSocket, frames exactly as frontend/src/app/core/realtime.service.ts sends them.
-// Run against a local API on :18080 started with the bootstrap admin below and email off.
-const API = process.env.API || 'http://localhost:18080', WS = API.replace(/^http/, 'ws') + '/ws/websocket';
+// Run on a fresh lab (python tests/local/lab.py start ...).
+import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const API = JSON.parse(readFileSync(join(tmpdir(), 'cloudbase-isolated-lab', 'state.json'), 'utf8')).api, WS = API.replace(/^http/, 'ws') + '/ws/websocket';
 let pass = 0, fail = 0;
 const check = (n, ok, d = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${ok ? '' : '  -> ' + JSON.stringify(d).slice(0, 300)}`); };
 const call = async (method, path, token, body) => {
@@ -35,7 +38,7 @@ function stomp(token) {
 }
 
 // Accounts: the admin, and an ordinary user made for this test.
-const admin = (await call('POST', '/api/auth/login', null, { email: 'admin@lab.test', password: 'Lab-Admin-Pass!1' })).data.token;
+const admin = (await call('POST', '/api/auth/login', null, { email: 'admin@cloudbase.test', password: 'Local-Qa-Only!2026' })).data.token;
 await call('POST', '/api/auth/register', null, { name: 'Other User', email: 'other@lab.test', password: 'Other-User-Pass!2' });
 const other = (await call('GET', '/api/admin/users', admin)).data.find(u => u.email === 'other@lab.test');
 await call('POST', `/api/admin/users/${other.id}/verify-email`, admin);

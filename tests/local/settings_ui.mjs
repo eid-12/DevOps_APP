@@ -141,7 +141,7 @@ check('variable deletion persists', !((await svc(gh.id)).envVars ?? {}).QA_UI);
 
 // Shared variables
 await p.goto(`${WEB}/projects/${project.id}`); await p.waitForLoadState('networkidle').catch(() => {});
-await p.getByRole('button', { name: 'Project Variables' }).click(); await p.waitForTimeout(500);
+await p.getByRole('link', { name: 'Project Variables' }).click(); await p.waitForTimeout(500);
 await p.getByRole('button', { name: '+ Add Variable' }).click(); await p.waitForTimeout(300);
 await p.getByPlaceholder('DATABASE_URL').fill('SHARED_UI');
 await p.getByPlaceholder('value').first().fill('shared');
@@ -150,7 +150,7 @@ let shared = (await api('GET', `/api/projects/${project.id}/variables`, undefine
 check('shared variable persists', shared.some(v => v.key === 'SHARED_UI'), JSON.stringify(shared).slice(0, 150));
 check('stranger cannot read shared variables', (await api('GET', `/api/projects/${project.id}/variables`, undefined, other.token))[0] === 403);
 await p.reload(); await p.waitForLoadState('networkidle').catch(() => {});
-await p.getByRole('button', { name: 'Project Variables' }).click(); await p.waitForTimeout(500);
+await p.getByRole('link', { name: 'Project Variables' }).click(); await p.waitForTimeout(500);
 p.once('dialog', d => d.accept());
 await p.getByRole('button', { name: /Delete/ }).first().click(); await p.waitForTimeout(1000);
 shared = (await api('GET', `/api/projects/${project.id}/variables`, undefined, u.token))[1];

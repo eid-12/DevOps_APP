@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import crypto from 'node:crypto';
 
-// Run against a local API started with GITHUB_WEBHOOK_SECRET=lab-hook-secret and the bootstrap admin below.
-const API = process.env.API || 'http://localhost:18080';
+// Run on a fresh lab (python tests/local/lab.py start ...).
+const API = JSON.parse(readFileSync(join(tmpdir(), 'cloudbase-isolated-lab', 'state.json'), 'utf8')).api;
 let pass = 0, fail = 0;
 const check = (name, ok, detail = '') => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : '  -> ' + JSON.stringify(detail).slice(0, 300)}`); };
 
@@ -24,7 +27,7 @@ check('API sends Referrer-Policy no-referrer', cfg.headers.get('referrer-policy'
 check('API still sends HSTS', !!cfg.headers.get('strict-transport-security'));
 
 // 2. Two sessions for the same account
-const login = () => call('POST', '/api/auth/login', { body: { email: 'admin@lab.test', password: 'Lab-Admin-Pass!1' } });
+const login = () => call('POST', '/api/auth/login', { body: { email: 'admin@cloudbase.test', password: 'Local-Qa-Only!2026' } });
 const s1 = await login(); const s2 = await login();
 check('admin signs in twice', s1.status === 200 && s2.status === 200, [s1.status, s1.data]);
 const t1 = s1.data.token, t2 = s2.data.token;
@@ -58,7 +61,7 @@ if (sid) {
 const hook = async (id, updatedAt) => {
   const raw = JSON.stringify({ action: 'completed', repository: { html_url: 'https://github.com/lab/none' },
     workflow_run: { id, run_attempt: 1, updated_at: updatedAt, name: 'CloudBase Deploy', head_branch: 'main', head_sha: 'c'.repeat(40), conclusion: 'success', html_url: 'https://github.com/x' } });
-  const sig = 'sha256=' + crypto.createHmac('sha256', 'lab-hook-secret').update(raw).digest('hex');
+  const sig = 'sha256=' + crypto.createHmac('sha256', 'local-qa-only-webhook').update(raw).digest('hex');
   return call('POST', '/api/webhooks/github', { raw, headers: { 'X-GitHub-Event': 'workflow_run', 'X-Hub-Signature-256': sig } });
 };
 const now = new Date().toISOString();

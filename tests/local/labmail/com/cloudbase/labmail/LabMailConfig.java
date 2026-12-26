@@ -1,6 +1,9 @@
 package com.cloudbase.labmail;
 
 import com.cloudbase.email.EmailService;
+import com.cloudbase.service.ci.CiBootstrapService;
+import org.aopalliance.intercept.MethodInterceptor;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -23,18 +26,21 @@ public class LabMailConfig {
         return new org.springframework.beans.factory.config.BeanPostProcessor() {
             @Override
             public Object postProcessAfterInitialization(Object bean, String name) {
-                if (!(bean instanceof com.cloudbase.service.CiBootstrapService)) return bean;
-                return Proxy.newProxyInstance(bean.getClass().getClassLoader(), new Class<?>[]{com.cloudbase.service.CiBootstrapService.class}, (p, m, a) -> {
-                    if (!m.getName().equals("bootstrapGitHubService")) return m.invoke(bean, a);
+                if (!(bean instanceof CiBootstrapService)) return bean;
+                ProxyFactory github = new ProxyFactory(bean);
+                github.setProxyTargetClass(true);
+                github.addAdvice((MethodInterceptor) call -> {
+                    if (!call.getMethod().getName().equals("bootstrapGitHubService")) return call.proceed();
                     if (Files.deleteIfExists(Path.of("/tmp/lab-halt-before-ci"))) Runtime.getRuntime().halt(137);
                     Files.writeString(Path.of("/tmp/lab-ci-calls"), "x", java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
                     if (Files.exists(Path.of("/tmp/lab-ci-fail"))) throw new IllegalStateException("simulated GitHub failure");
                     if (Files.deleteIfExists(Path.of("/tmp/lab-halt-after-ci"))) Runtime.getRuntime().halt(137);
-                    Map<String, Object> d = new java.util.HashMap<>(((com.cloudbase.entity.ServiceEntity) a[1]).getSourceDetails());
+                    Map<String, Object> d = new java.util.HashMap<>(((com.cloudbase.entity.ServiceEntity) call.getArguments()[1]).getSourceDetails());
                     d.put("ciBootstrapped", true);
                     d.put("imageName", "synthetic/app");
                     return d;
                 });
+                return github.getProxy();
             }
         };
     }
