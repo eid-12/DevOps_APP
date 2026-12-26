@@ -128,6 +128,7 @@ public class InfrastructureTeardown {
     private void removeContainers(ServiceEntity service) {
         Mono.whenDelayError(
                 containers.remove(compose.resolveContainerName(service)),
+                containers.remove(compose.standInName(service)),
                 containers.remove(compose.resolveWatchtowerContainerName(service))
         ).block(STEP);
     }

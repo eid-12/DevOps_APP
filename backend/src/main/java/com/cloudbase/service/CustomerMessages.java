@@ -46,6 +46,12 @@ public final class CustomerMessages {
     private CustomerMessages() {
     }
 
+    /** @param previousRuns the version before the failed one was not touched and still serves the app */
+    public static String deployFailure(String raw, boolean previousRuns) {
+        String text = deployFailure(raw);
+        return previousRuns ? text + " Your previous version is still running, so visitors did not notice." : text;
+    }
+
     /** The owner-facing text for a failure with this raw message. */
     public static String deployFailure(String raw) {
         if (raw == null || raw.isBlank()) return PLATFORM_FAILED;

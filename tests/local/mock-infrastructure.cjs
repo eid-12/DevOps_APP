@@ -115,7 +115,10 @@ http.createServer((req, res) => {
     } else if (req.method === 'POST' && /\/exec\/[^/]+\/start$/.test(path)) {
       if (fs.existsSync('/tmp/fail-exec')) { code = 500; body = { message: 'synthetic exec failure' }; return send(); }
       res.writeHead(200, { 'content-type': 'application/vnd.docker.raw-stream' });
-      return res.end();
+      // The edge asking an app for its front page: apps answer 200, new versions 500 while /tmp/broken-version exists.
+      const cmd = String(ops[Number(path.split('/').at(-2).replace('exec-', '')) - 1]?.cmd ?? '');
+      if (!cmd.includes('%{http_code}')) return res.end();
+      return res.end(frame(fs.existsSync('/tmp/broken-version') && cmd.includes('-next:') ? '500' : '200'));
     }
     else if (req.method === 'GET' && path === '/api/status') body = { Version: 'local-test-stub' };
     else if (req.method === 'GET' && path === '/api/stacks') body = [...stacks.values()].map(({ Id, Name }) => ({ Id, Name, EndpointId: 1 }));

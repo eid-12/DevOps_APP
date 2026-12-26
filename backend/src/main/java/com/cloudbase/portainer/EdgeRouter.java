@@ -41,6 +41,8 @@ public class EdgeRouter {
     }
     static final String SUBNET_LABEL = "cloudbase.edge.subnet";
     private static final Pattern HOST = Pattern.compile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$");
+    /** What {@link #ask} says when nothing answered. */
+    public static final int NO_ANSWER = 0;
     private static final Pattern UPSTREAM = Pattern.compile("^cb-[a-z0-9-]+:[0-9]{1,5}$");
 
     private final ContainerClient containers;
@@ -118,6 +120,28 @@ public class EdgeRouter {
                         "Memory", 64L * 1024 * 1024));
         log.info("Creating edge {} on {} ({})", edgeName, edgeNetwork, subnet);
         return containers.createAndStart(edgeName, IMAGE, TAG, body);
+    }
+
+    /**
+     * Opens the front page of an app container from inside its network, before any visitor is sent there. Redirects are
+     * not followed and the page itself is thrown away: only the app's own HTTP status counts.
+     *
+     * @return the status, or {@link #NO_ANSWER}
+     */
+    public Mono<Integer> ask(String container, int port, String host) {
+        String upstream = container + ":" + port;
+        if (!UPSTREAM.matcher(upstream).matches() || !HOST.matcher(host).matches()) {
+            return Mono.error(new IllegalArgumentException("Not an app address: " + upstream + " / " + host));
+        }
+        return containers.exec(edgeName, "curl -s -o /dev/null -m 10 -w '%{http_code}' -H 'Host: " + host
+                        + "' -H 'X-Forwarded-Proto: https' -A CloudBase-HealthCheck http://" + upstream + "/")
+                .map(EdgeRouter::statusIn)
+                .defaultIfEmpty(NO_ANSWER);
+    }
+
+    static int statusIn(String output) {
+        String code = output.trim();
+        return code.matches("[1-5]\\d\\d") ? Integer.parseInt(code) : NO_ANSWER;
     }
 
     /** Replace the route table (hostname -> container:port) and reload; invalid entries are skipped. */

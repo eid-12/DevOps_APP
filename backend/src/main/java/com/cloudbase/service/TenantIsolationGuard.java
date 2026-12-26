@@ -95,6 +95,7 @@ public class TenantIsolationGuard {
         for (ServiceEntity svc : services) {
             String name = composeGenerator.resolveContainerName(svc);
             boolean wasRunning = running(name);
+            stopStandIn(svc);
             if (wasRunning) {
                 try {
                     containers.stop(name).block(CALL);
@@ -112,6 +113,18 @@ public class TenantIsolationGuard {
                         svc.getName() + " was stopped because network isolation could not be confirmed. "
                                 + "It restarts automatically once isolation is restored.",
                         "/projects/" + svc.getProject().getId() + "/services/" + svc.getId());
+            }
+        }
+    }
+
+    /** An update in progress may run a second container of the same app; it is just as exposed. */
+    private void stopStandIn(ServiceEntity svc) {
+        String name = composeGenerator.standInName(svc);
+        if (running(name)) {
+            try {
+                containers.remove(name).block(CALL);
+            } catch (RuntimeException e) {
+                log.error("Isolation lost but could not remove {}: {}", name, e.getMessage());
             }
         }
     }

@@ -165,6 +165,32 @@ public class ContainerClient {
     }
 
     /**
+     * Creates and starts a tenant container.
+     *
+     * @param refresh pull its image first, for a tag that may have moved since the host last saw it
+     */
+    public Mono<Void> createFresh(String name, Map<String, Object> body, boolean refresh) {
+        ImageName image = ImageName.parse(String.valueOf(body.get("Image")));
+        return (refresh ? images.pull(image.name(), image.tag()) : Mono.<Void>empty())
+                .then(createAndStart(name, image.name(), image.tag(), body));
+    }
+
+    /** An image reference in the two parts Docker's pull takes; a digest goes where the tag would. */
+    record ImageName(String name, String tag) {
+        static ImageName parse(String reference) {
+            int digest = reference.indexOf('@');
+            String named = digest < 0 ? reference : reference.substring(0, digest);
+            int colon = named.lastIndexOf(':');
+            boolean tagged = colon > named.lastIndexOf('/');
+            String name = tagged ? named.substring(0, colon) : named;
+            if (digest >= 0) {
+                return new ImageName(name, reference.substring(digest + 1));
+            }
+            return new ImageName(name, tagged ? named.substring(colon + 1) : "latest");
+        }
+    }
+
+    /**
      * Completes when the container runs. A stack is created successfully even when its container ends at once (a bad
      * image, a crash), so this keeps looking while it is still starting and fails with the reason when it is not.
      */

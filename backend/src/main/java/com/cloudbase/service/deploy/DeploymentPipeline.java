@@ -67,6 +67,7 @@ class DeploymentPipeline {
     private final DockerJanitor janitor;
     private final DeployWorker worker;
     private final ServiceLocks locks;
+    private final StandIn standIns;
     private final TransactionTemplate transactions;
     private final Duration settleTime;
 
@@ -75,7 +76,7 @@ class DeploymentPipeline {
                        ComposeGenerator compose, StackClient stacks, ContainerClient containers, NetworkClient networks, EdgeRouter edge,
                        TenantIsolationVerifier isolation, TenantRoutingService routing, PlatformDomainService domains,
                        ContainerRuntimeService runtime, DeployOutcomeNotifier notifier, DockerJanitor janitor,
-                       DeployWorker worker, ServiceLocks locks, TransactionTemplate transactions,
+                       DeployWorker worker, ServiceLocks locks, StandIn standIns, TransactionTemplate transactions,
                        @Value("${cloudbase.deploy.settle-ms:4000}") long settleMs) {
         this.deployments = deployments;
         this.services = services;
@@ -96,6 +97,7 @@ class DeploymentPipeline {
         this.janitor = janitor;
         this.worker = worker;
         this.locks = locks;
+        this.standIns = standIns;
         this.transactions = transactions;
         this.settleTime = Duration.ofMillis(settleMs);
     }
@@ -115,6 +117,13 @@ class DeploymentPipeline {
         }
     }
 
+    /** The new version failed before anything was replaced: visitors are still on the version before it. */
+    private static final class PreviousVersionKeptException extends RuntimeException {
+        PreviousVersionKeptException(RuntimeException cause) {
+            super(cause);
+        }
+    }
+
     /** Hands a committed deployment to the worker threads. */
     void enqueue(String serviceId, String deploymentId) {
         try {
@@ -124,7 +133,7 @@ class DeploymentPipeline {
             if (!worker.isStopping()) {
                 // On another thread: the caller's transaction has just completed and cannot be written to any more.
                 Schedulers.boundedElastic().schedule(() -> fail(serviceId, deploymentId,
-                        "Too many deploys are waiting right now. Try again in a few minutes."));
+                        "Too many deploys are waiting right now. Try again in a few minutes.", false));
             }
         }
     }
@@ -139,19 +148,25 @@ class DeploymentPipeline {
             } else {
                 stopIfNotWanted(serviceId, deploymentId);
             }
+        } catch (PreviousVersionKeptException e) {
+            endFailed(serviceId, deploymentId, e.getCause(), true);
         } catch (NoLongerWantedException e) {
             log.info("Deployment {} of {} was cancelled or replaced; stopping", deploymentId, serviceId);
             if (e.stackStarted) {
                 stopIfNotWanted(serviceId, deploymentId);
             }
         } catch (Exception e) {
-            if (worker.isStopping()) {
-                log.info("Deployment {} interrupted by shutdown; it resumes after the restart", deploymentId);
-                return;
-            }
-            Throwable cause = Exceptions.unwrap(e);
-            fail(serviceId, deploymentId, cause.getMessage() == null ? cause.toString() : cause.getMessage());
+            endFailed(serviceId, deploymentId, e, false);
         }
+    }
+
+    private void endFailed(String serviceId, String deploymentId, Throwable error, boolean previousRuns) {
+        if (worker.isStopping()) {
+            log.info("Deployment {} interrupted by shutdown; it resumes after the restart", deploymentId);
+            return;
+        }
+        Throwable cause = Exceptions.unwrap(error);
+        fail(serviceId, deploymentId, cause.getMessage() == null ? cause.toString() : cause.getMessage(), previousRuns);
     }
 
     /** Reads the settings as they are now: they may have been edited while the deployment waited in the queue. */
@@ -185,11 +200,56 @@ class DeploymentPipeline {
         prepareNetwork(service);
 
         requireWanted(deploymentId, false);
+        if (startStandIn(job)) {
+            try {
+                replace(job, true);
+            } finally {
+                // On success visitors move to the container that stays; after a failure nothing must be left behind.
+                standIns.retire(service);
+            }
+        } else {
+            replace(job, false);
+        }
+        publish(service);
+    }
+
+    /** Replaces the service's own container and waits until the new one is ready for visitors. */
+    private void replace(Job job, boolean standInServes) {
+        ServiceEntity service = job.service();
+        String deploymentId = job.deployment().getId();
         deploying(deploymentId, "Waiting for the container to start…");
         startStack(job);
-
         recorder.stage(deploymentId, DeploymentStatus.DEPLOYING, "verify", "Configuring public URL and verifying the app…");
-        publish(service);
+        // A Docker image may be a worker that never answers; an app built from GitHub, or one that answered before, does.
+        if (standInServes || service.getSourceType() == ServiceSourceType.GITHUB) {
+            standIns.requireAnswer(compose.resolveContainerName(service), service, address(service),
+                    () -> requireWanted(deploymentId, true));
+        }
+    }
+
+    /**
+     * Where the app allows it, visitors move to the new version before the old one stops.
+     *
+     * @return whether a stand-in serves them now
+     */
+    private boolean startStandIn(Job job) {
+        ServiceEntity service = job.service();
+        String deploymentId = job.deployment().getId();
+        String host = domains.primaryHost(service);
+        if (!standIns.fits(service, host)) {
+            return false;
+        }
+        try {
+            standIns.takeOver(service, job.deployment().getImageTag(), job.env(), host,
+                    () -> requireWanted(deploymentId, false), line -> deploying(deploymentId, line));
+            return true;
+        } catch (NoLongerWantedException e) {
+            standIns.retire(service);
+            throw e;
+        } catch (RuntimeException e) {
+            standIns.retire(service);
+            throw new PreviousVersionKeptException(e);
+        }
     }
 
     /**
@@ -230,15 +290,20 @@ class DeploymentPipeline {
         if (service.getSourceType() == ServiceSourceType.DATABASE) {
             return;
         }
-        String host = transactions.execute(tx -> {
-            ServiceEntity current = services.findByIdWithProject(service.getId()).orElseThrow(() -> new NoLongerWantedException(true));
-            domains.ensurePlatformDomain(current);
-            return domains.primaryHost(current);
-        });
+        String host = address(service);
         routing.routeNow(service.getId());
         if (service.getSourceType() == ServiceSourceType.GITHUB) {
             probe.requireAnswering(host);
         }
+    }
+
+    /** The hostname visitors use; an app gets one at its first deploy. */
+    private String address(ServiceEntity service) {
+        return transactions.execute(tx -> {
+            ServiceEntity current = services.findByIdWithProject(service.getId()).orElseThrow(() -> new NoLongerWantedException(true));
+            domains.ensurePlatformDomain(current);
+            return domains.primaryHost(current);
+        });
     }
 
     /**
@@ -258,10 +323,10 @@ class DeploymentPipeline {
         }
     }
 
-    private void fail(String serviceId, String deploymentId, String rawError) {
+    private void fail(String serviceId, String deploymentId, String rawError, boolean previousRuns) {
         try {
-            if (recorder.failed(serviceId, deploymentId, rawError)) {
-                notifier.failed(serviceId, rawError);
+            if (recorder.failed(serviceId, deploymentId, rawError, previousRuns)) {
+                notifier.failed(serviceId, rawError, previousRuns);
             }
         } catch (RuntimeException e) {
             log.error("Could not record the failure of deployment {} ({}): {}", deploymentId, rawError, e.toString());

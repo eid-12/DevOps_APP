@@ -62,6 +62,8 @@ public class DockerJanitor {
     static final Pattern SERVICE_CONTAINER = Pattern.compile("^/?cb-(?:wt-)?(svc-[a-z0-9]+)$");
     /** cb-proj-xxxx-svc-yyyy → svc-yyyy (see StackNames). */
     static final Pattern SERVICE_STACK = Pattern.compile("^cb-proj-[a-z0-9]+-(svc-[a-z0-9]+)$");
+    /** Role label of the container that serves an app during an update (see ComposeGenerator.standIn). */
+    static final String STAND_IN = "stand-in";
     /** Images CloudBase itself pulls for database services. */
     static final Set<String> DATABASE_REPOS = Set.of("postgres", "mysql", "redis", "mongo");
 
@@ -142,6 +144,9 @@ public class DockerJanitor {
         Matcher service = SERVICE_CONTAINER.matcher(container.name());
         if (service.matches()) {
             return olderThan(container.created(), ORPHAN_MIN_AGE) && !services.existsById(service.group(1));
+        }
+        if (STAND_IN.equals(container.labels().get("cloudbase.role"))) {
+            return olderThan(container.created(), ORPHAN_MIN_AGE); // no deploy lasts that long
         }
         boolean helper = "volume-wipe".equals(container.labels().get("cloudbase.temp"))
                 || "isolation-probe".equals(container.labels().get("cloudbase.role"));

@@ -48,10 +48,11 @@ class TwoFactorFlowTest {
     private final TwoFactorService totp = new TwoFactorService(new TokenCipher("test-secret-that-is-long-enough-for-hs512-signing-0123456789abcdef"));
     private final SecurityAlerts alerts = mock(SecurityAlerts.class);
     private final SessionIssuer sessions = new SessionIssuer(jwt);
+    private final LoginRateLimiter limiter = new LoginRateLimiter(); // one for both steps, as in the application
     private final SignInService auth = new SignInService(new UserDirectory(users), users, jwt, encoder,
-            new LoginRateLimiter(), sessions, alerts);
+            limiter, sessions, alerts);
     private final TwoFactorAuthService twoFactor = new TwoFactorAuthService(users, jwt, totp, encoder,
-            new LoginRateLimiter(), mock(AuditService.class), alerts, sessions);
+            limiter, mock(AuditService.class), alerts, sessions);
     private final UserEntity user = new UserEntity();
 
     TwoFactorFlowTest() {
@@ -103,6 +104,18 @@ class TwoFactorFlowTest {
                 ArgumentMatchers.contains("9 recovery codes"));
         twoFactor.disable(user, "Owner-Pass!1", on.recoveryCodes().get(1));
         Mockito.verify(alerts).send(user, SecurityAlerts.Event.TWO_FACTOR_OFF);
+    }
+
+    @Test
+    void knowingThePasswordDoesNotBuyMoreCodeGuesses() throws Exception {
+        enrol();
+        for (int i = 0; i < 8; i++) {
+            String challenge = auth.signIn(new LoginRequest("owner@example.com", "Owner-Pass!1")).twoFactorToken();
+            assertThrows(ResponseStatusException.class, () -> twoFactor.completeSignIn(challenge, "not-a-code"));
+        }
+        ResponseStatusException locked = assertThrows(ResponseStatusException.class,
+                () -> auth.signIn(new LoginRequest("owner@example.com", "Owner-Pass!1")));
+        assertEquals(429, locked.getStatusCode().value());
     }
 
     @Test

@@ -59,13 +59,14 @@ public class SignInService {
             limiter.recordFailure(request.email());
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
-        limiter.clearFailures(request.email());
         requireUsable(user);
 
         if (user.isTotpEnabled()) {
-            // The password is right; the session comes only after the authenticator code (TwoFactorAuthService).
+            // The password is right; the session comes only after the authenticator code (TwoFactorAuthService). Failures
+            // are not forgotten yet: whoever knows the password could otherwise reset the count between code guesses.
             return AuthResponse.twoFactorChallenge(jwt.generateTwoFactorToken(user.getId(), user.getSessionVersion()));
         }
+        limiter.clearFailures(request.email());
         return sessions.open(user, "Login successful");
     }
 

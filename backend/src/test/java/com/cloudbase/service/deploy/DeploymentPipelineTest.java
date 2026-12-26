@@ -21,6 +21,7 @@ import com.cloudbase.service.domain.PlatformDomainService;
 import com.cloudbase.service.domain.TenantRoutingService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
@@ -37,6 +38,7 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -61,10 +63,11 @@ class DeploymentPipelineTest {
     private final PlatformDomainService domains = mock(PlatformDomainService.class);
     private final ContainerRuntimeService runtime = mock(ContainerRuntimeService.class);
     private final DeployOutcomeNotifier notifier = mock(DeployOutcomeNotifier.class);
+    private final StandIn standIns = mock(StandIn.class);
     private final DeployWorker worker = mock(DeployWorker.class);
     private final DeploymentPipeline pipeline = new DeploymentPipeline(deployments, services, recorder, variables,
             images, probe, compose, stacks, containers, networks, edge, isolation, routing, domains, runtime, notifier,
-            mock(DockerJanitor.class), worker, new ServiceLocks(),
+            mock(DockerJanitor.class), worker, new ServiceLocks(), standIns,
             new TransactionTemplate(mock(PlatformTransactionManager.class)), 0);
 
     private final ServiceEntity app = ServiceEntity.builder().id("s").name("web").sourceType(ServiceSourceType.GITHUB)
@@ -86,7 +89,7 @@ class DeploymentPipelineTest {
         when(variables.resolveReferences(any(), any())).thenReturn(new ServiceVariableResolver.Resolved(List.of(), List.of()));
         when(recorder.isInFlight("d")).thenReturn(true);
         when(recorder.succeeded(any(), any(), any())).thenReturn(true);
-        when(recorder.failed(any(), any(), any())).thenReturn(true);
+        when(recorder.failed(any(), any(), any(), anyBoolean())).thenReturn(true);
         when(edge.ensureEdge()).thenReturn(Mono.empty());
         when(edge.edgeName()).thenReturn("edge");
         when(networks.ensureProjectNetwork(any(), any())).thenReturn(Mono.empty());
@@ -111,7 +114,7 @@ class DeploymentPipelineTest {
         verify(routing).routeNow("s");
         verify(probe).requireAnswering("app.example.test");
         verify(notifier).succeeded("s");
-        verify(recorder, never()).failed(any(), any(), any());
+        verify(recorder, never()).failed(any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -119,8 +122,8 @@ class DeploymentPipelineTest {
         isolationIs(TenantIsolationVerifier.Result.UNVERIFIED);
         pipeline.enqueue("s", "d");
         verifyNothingStarted();
-        verify(recorder).failed(eq("s"), eq("d"), contains("tenant network isolation"));
-        verify(notifier).failed(eq("s"), any());
+        verify(recorder).failed(eq("s"), eq("d"), contains("tenant network isolation"), eq(false));
+        verify(notifier).failed(eq("s"), any(), eq(false));
     }
 
     @Test
@@ -129,7 +132,7 @@ class DeploymentPipelineTest {
         pipeline.enqueue("s", "d");
         verify(networks, never()).ensureProjectNetwork(any(), any());
         verifyNothingStarted();
-        verify(recorder).failed("s", "d", "Docker image not found");
+        verify(recorder).failed("s", "d", "Docker image not found", false);
     }
 
     @Test
@@ -139,7 +142,7 @@ class DeploymentPipelineTest {
         pipeline.enqueue("s", "d");
         verifyNothingStarted();
         verify(runtime, never()).stop(any());
-        verify(recorder, never()).failed(any(), any(), any());
+        verify(recorder, never()).failed(any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -156,7 +159,7 @@ class DeploymentPipelineTest {
     void anAppThatDoesNotAnswerFailsTheDeploy() {
         doThrow(new IllegalStateException("App not reachable")).when(probe).requireAnswering(any());
         pipeline.enqueue("s", "d");
-        verify(recorder).failed("s", "d", "App not reachable");
+        verify(recorder).failed("s", "d", "App not reachable", false);
         verify(recorder, never()).succeeded(any(), any(), any());
     }
 
@@ -166,6 +169,53 @@ class DeploymentPipelineTest {
         when(stacks.upsert(any(), any(), any(), any(), anyBoolean()))
                 .thenReturn(Mono.error(new IllegalStateException("interrupted")));
         pipeline.enqueue("s", "d");
-        verify(recorder, never()).failed(any(), any(), any());
+        verify(recorder, never()).failed(any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void visitorsAreOnTheNewVersionBeforeTheOldContainerIsReplaced() {
+        when(standIns.fits(app, "app.example.test")).thenReturn(true);
+        pipeline.enqueue("s", "d");
+        InOrder order = inOrder(standIns, stacks, probe);
+        order.verify(standIns).takeOver(eq(app), any(), any(), eq("app.example.test"), any(), any());
+        order.verify(stacks).upsert(any(), any(), any(), any(), anyBoolean());
+        order.verify(standIns).requireAnswer(eq("cb-s"), eq(app), eq("app.example.test"), any());
+        order.verify(standIns).retire(app);
+        order.verify(probe).requireAnswering("app.example.test");
+        verify(notifier).succeeded("s");
+    }
+
+    @Test
+    void aBrokenNewVersionLeavesTheRunningOneAlone() {
+        when(standIns.fits(app, "app.example.test")).thenReturn(true);
+        doThrow(new IllegalStateException("App returned HTTP 500")).when(standIns).takeOver(any(), any(), any(), any(), any(), any());
+        pipeline.enqueue("s", "d");
+        verifyNothingStarted();
+        verify(standIns).retire(app);
+        verify(recorder).failed("s", "d", "App returned HTTP 500", true);
+        verify(notifier).failed("s", "App returned HTTP 500", true);
+    }
+
+    @Test
+    void aFailedReplacementLeavesNoStandInBehind() {
+        when(standIns.fits(app, "app.example.test")).thenReturn(true);
+        when(stacks.upsert(any(), any(), any(), any(), anyBoolean())).thenReturn(Mono.error(new IllegalStateException("host gone")));
+        pipeline.enqueue("s", "d");
+        verify(standIns).retire(app);
+        verify(recorder).failed("s", "d", "host gone", false);
+    }
+
+    @Test
+    void cancellingWhileTheNewVersionStartsKeepsTheOldOne() {
+        when(standIns.fits(app, "app.example.test")).thenReturn(true);
+        doAnswer(call -> {
+            when(recorder.isInFlight("d")).thenReturn(false);
+            call.<Runnable>getArgument(4).run();
+            return null;
+        }).when(standIns).takeOver(any(), any(), any(), any(), any(), any());
+        pipeline.enqueue("s", "d");
+        verifyNothingStarted();
+        verify(standIns).retire(app);
+        verify(recorder, never()).failed(any(), any(), any(), anyBoolean());
     }
 }

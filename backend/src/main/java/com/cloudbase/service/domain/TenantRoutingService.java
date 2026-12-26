@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -45,6 +46,8 @@ public class TenantRoutingService {
     private final TransactionTemplate transactions;
     /** The table is read and written under one lock, so an older read can never overwrite a newer table. */
     private final ReentrantLock edgeTable = new ReentrantLock();
+    /** service id -> container that serves it while its own is replaced. In memory: a restart routes to its own again. */
+    private final Map<String, String> detours = new ConcurrentHashMap<>();
 
     public TenantRoutingService(ServiceRepository services, PlatformDomainService domains, ComposeGenerator compose,
                                 NpmClient npm, EdgeRouter edge, NetworkClient networks,
@@ -113,6 +116,26 @@ public class TenantRoutingService {
         }
     }
 
+    /** Sends an app's visitors to another container until {@link #endDetour}. */
+    public void detour(String serviceId, String container) {
+        detours.put(serviceId, container);
+        try {
+            refreshEdge();
+        } catch (RuntimeException e) {
+            detours.remove(serviceId);
+            throw e;
+        }
+    }
+
+    /** @return whether there was one; its visitors are back on the service's own container */
+    public boolean endDetour(String serviceId) {
+        if (detours.remove(serviceId) == null) {
+            return false;
+        }
+        refreshEdge();
+        return true;
+    }
+
     private void refreshEdge() {
         edgeTable.lock();
         try {
@@ -127,7 +150,7 @@ public class TenantRoutingService {
         Map<String, String> routes = new TreeMap<>();
         for (ServiceEntity service : services.findAllWithProject()) {
             if (service.getSourceType() == ServiceSourceType.DATABASE) continue;
-            String upstream = compose.resolveContainerName(service) + ":" + compose.resolveContainerPort(service);
+            String upstream = detours.getOrDefault(service.getId(), compose.resolveContainerName(service)) + ":" + compose.resolveContainerPort(service);
             domains.hostsOf(service).forEach(host -> routes.put(host, upstream));
         }
         return routes;

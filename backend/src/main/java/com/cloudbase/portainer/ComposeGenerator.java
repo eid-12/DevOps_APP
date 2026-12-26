@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -57,8 +58,7 @@ public class ComposeGenerator {
         ComposeInputValidator.requireResourceLimits(
                 service.getQuotaMemoryMb(), service.getQuotaCpuMilli(), Math.max(0, service.getQuotaStorageGb()));
         return switch (service.getSourceType()) {
-            case GITHUB -> generateGitHubCompose(service, userId, imageTagOverride);
-            case DOCKER -> generateDockerCompose(service, userId, imageTagOverride);
+            case GITHUB, DOCKER -> appServiceCompose(service, userId, appImage(service, imageTagOverride));
             case DATABASE -> generateDatabaseCompose(service, userId);
         };
     }
@@ -135,33 +135,62 @@ public class ComposeGenerator {
         return 8080;
     }
 
-    private String generateGitHubCompose(ServiceEntity service, String userId, String imageTagOverride) {
+    /** The image an app runs: its own, or a default named after it, at the given or the stored tag. */
+    private String appImage(ServiceEntity service, String imageTagOverride) {
         Map<String, Object> src = service.getSourceDetails() != null ? service.getSourceDetails() : Map.of();
+        String fallback = service.getSourceType() == ServiceSourceType.GITHUB
+                ? dockerHubNamespace() + "/" + sanitizeName(service.getName()) : "nginx";
         String tag = imageTagOverride != null && !imageTagOverride.isBlank()
                 ? imageTagOverride
                 : String.valueOf(src.getOrDefault("imageTag", "latest"));
-        String imageName = String.valueOf(src.getOrDefault(
-                "imageName",
-                dockerHubNamespace() + "/" + sanitizeName(service.getName())
-        ));
-        return appServiceCompose(service, userId, imageReference(imageName, tag));
+        return imageReference(String.valueOf(src.getOrDefault("imageName", fallback)), tag);
     }
 
-    private String generateDockerCompose(ServiceEntity service, String userId, String imageTagOverride) {
-        Map<String, Object> src = service.getSourceDetails() != null ? service.getSourceDetails() : Map.of();
-        String imageName = String.valueOf(src.getOrDefault("imageName", "nginx"));
-        String tag = imageTagOverride != null && !imageTagOverride.isBlank()
-                ? imageTagOverride
-                : String.valueOf(src.getOrDefault("imageTag", "latest"));
-        return appServiceCompose(service, userId, imageReference(imageName, tag));
-    }
-
-    private String appServiceCompose(ServiceEntity service, String userId, String image) {
-        String volumePath = resolveVolumePath(userId, service.getProject().getId(), service.getId());
+    /** Where an app's persistent files are, as Docker's host:container pair. */
+    private String appVolume(ServiceEntity service, String userId) {
         String mountPath = (service.getVolumeMountPath() != null && !service.getVolumeMountPath().isBlank())
                 ? VolumeMountValidator.normalizeAndValidate(service.getVolumeMountPath())
                 : "/data";
+        return resolveVolumePath(userId, service.getProject().getId(), service.getId()) + ":" + mountPath;
+    }
 
+    /** Name of the container that serves an app for the moment its own one is replaced. */
+    public String standInName(ServiceEntity service) {
+        return resolveContainerName(service) + "-next";
+    }
+
+    /**
+     * The same container {@link #generateCompose} describes, as a request to Docker itself: same image, command,
+     * variables, files, limits and restrictions. Like every tenant container it never starts by itself.
+     *
+     * @param env the resolved stack variables, as {@link #buildPortainerEnv} returns them
+     */
+    public Map<String, Object> standIn(ServiceEntity service, String imageTagOverride, List<Map<String, String>> env) {
+        ComposeInputValidator.requireResourceLimits(
+                service.getQuotaMemoryMb(), service.getQuotaCpuMilli(), Math.max(0, service.getQuotaStorageGb()));
+        Set<String> own = envReferences(service).keySet();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("Image", appImage(service, imageTagOverride));
+        List<String> command = startCommand(service);
+        if (!command.isEmpty()) {
+            body.put("Cmd", command);
+        }
+        body.put("Env", env.stream().filter(v -> own.contains(v.get("name")))
+                .map(v -> v.get("name") + "=" + v.get("value")).toList());
+        body.put("Labels", Map.of("cloudbase.role", "stand-in"));
+        body.put("HostConfig", Map.of(
+                "NetworkMode", projectNetworkName(service.getProject().getId()),
+                "Binds", List.of(appVolume(service, service.getProject().getOwnerId())),
+                "RestartPolicy", Map.of("Name", TENANT_RESTART),
+                "SecurityOpt", List.of("no-new-privileges:true"),
+                "CapDrop", TENANT_CAP_DROP,
+                "Memory", service.getQuotaMemoryMb() * 1024L * 1024,
+                "NanoCpus", service.getQuotaCpuMilli() * 1_000_000L,
+                "PidsLimit", Long.parseLong(PIDS_LIMIT)));
+        return body;
+    }
+
+    private String appServiceCompose(ServiceEntity service, String userId, String image) {
         Map<String, Object> app = new LinkedHashMap<>();
         app.put("image", image);
         app.put("container_name", resolveContainerName(service));
@@ -181,7 +210,7 @@ public class ComposeGenerator {
             app.put("environment", env);
         }
         // Always persist data so a restart / Watchtower recreate keeps files.
-        app.put("volumes", List.of(volumePath + ":" + mountPath));
+        app.put("volumes", List.of(appVolume(service, userId)));
         app.put("security_opt", List.of("no-new-privileges:true"));
         app.put("cap_drop", TENANT_CAP_DROP);
         app.put("networks", List.of(projectNetworkName(service.getProject().getId())));

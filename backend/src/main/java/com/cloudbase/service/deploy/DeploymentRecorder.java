@@ -149,12 +149,17 @@ public class DeploymentRecorder {
      * @return whether this call finished the deployment
      */
     public boolean failed(String serviceId, String deploymentId, String rawError) {
-        String message = CustomerMessages.deployFailure(rawError);
+        return failed(serviceId, deploymentId, rawError, false);
+    }
+
+    /** @param previousRuns nothing was replaced: the version before this one still serves the app */
+    public boolean failed(String serviceId, String deploymentId, String rawError, boolean previousRuns) {
+        String message = CustomerMessages.deployFailure(rawError, previousRuns);
         boolean finished = change(deploymentId, d -> finish(d, DeploymentStatus.FAILED, message, message));
         if (finished) {
             services.findByIdWithProject(serviceId)
                     .filter(s -> deploymentId.equals(s.getLatestDeploymentId()))
-                    .ifPresent(s -> setServiceStatus(s, ServiceStatus.FAILED));
+                    .ifPresent(s -> setServiceStatus(s, previousRuns ? ServiceStatus.RUNNING : ServiceStatus.FAILED));
             log.error("Deploy failed service={} deployment={}: {}", serviceId, deploymentId, rawError);
         }
         return finished;

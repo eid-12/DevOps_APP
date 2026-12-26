@@ -35,7 +35,11 @@ class DeployOutcomeNotifier {
     }
 
     void failed(String serviceId, String rawError) {
-        notify(serviceId, false, CustomerMessages.deployFailure(rawError));
+        failed(serviceId, rawError, false);
+    }
+
+    void failed(String serviceId, String rawError, boolean previousRuns) {
+        notify(serviceId, false, CustomerMessages.deployFailure(rawError, previousRuns));
     }
 
     private void notify(String serviceId, boolean success, String failure) {
