@@ -1,7 +1,7 @@
 package com.cloudbase.dto;
 
-import com.cloudbase.model.DatabaseType;
 import com.cloudbase.model.EnvironmentVariable;
+import com.cloudbase.model.ProjectStatus;
 import com.cloudbase.model.ResourceQuota;
 import com.cloudbase.model.ServiceSourceType;
 import com.cloudbase.model.VolumeMount;
@@ -18,8 +18,10 @@ public final class ProjectDtos {
     }
 
     /** Upper bounds on tenant-supplied text, so one account cannot store or echo back unbounded payloads. */
+    public static final int MAX_HOSTNAME_INPUT = 1000;
     public static final int MAX_NAME = 100;
     public static final int MAX_DESCRIPTION = 2000;
+    public static final int MAX_SOURCE_DETAILS = 50;
     public static final int MAX_ENV_VARS = 200;
     public static final int MAX_ENV_VALUE = 32_768;
 
@@ -32,36 +34,16 @@ public final class ProjectDtos {
     public record CreateServiceRequest(
             @NotBlank @Size(max = MAX_NAME) String name,
             @NotNull ServiceSourceType sourceType,
-            @NotNull @Size(max = 50) Map<String, Object> sourceDetails,
+            @NotNull @Size(max = MAX_SOURCE_DETAILS) Map<String, Object> sourceDetails,
             @Size(max = MAX_ENV_VARS) List<EnvironmentVariable> envVars,
             VolumeMount volume,
             ResourceQuota quota
     ) {
     }
 
-    public record GitHubSourceDetails(
-            @NotBlank String repositoryUrl,
-            @NotBlank String branch,
-            boolean autoDeploy
-    ) {
-    }
-
-    public record DockerSourceDetails(
-            @NotBlank String imageName,
-            String imageTag,
-            String registryUrl
-    ) {
-    }
-
-    public record DatabaseSourceDetails(
-            @NotNull DatabaseType dbType,
-            @NotBlank String serviceName
-    ) {
-    }
-
     public record DeployServiceRequest(
-            String commitSha,
-            String imageTag
+            @Size(max = 64) String commitSha,
+            @Size(max = 128) String imageTag
     ) {
     }
 
@@ -71,18 +53,18 @@ public final class ProjectDtos {
     }
 
     public record SetSubdomainRequest(
-            @NotBlank String subdomain
+            @NotBlank @Size(max = MAX_HOSTNAME_INPUT) String subdomain
     ) {
     }
 
     /** Bring-your-own hostname (not *.baseDomain). Pass empty string to clear. */
     public record SetCustomDomainRequest(
-            String domain
+            @Size(max = MAX_HOSTNAME_INPUT) String domain
     ) {
     }
 
     public record SetVanitySubdomainRequest(
-            @NotBlank String slug
+            @NotBlank @Size(max = MAX_HOSTNAME_INPUT) String slug
     ) {
     }
 
@@ -120,16 +102,16 @@ public final class ProjectDtos {
     }
 
     public record UpdateProjectRequest(
-            String name,
-            String description,
-            com.cloudbase.model.ProjectStatus status
+            @Size(max = MAX_NAME) String name,
+            @Size(max = MAX_DESCRIPTION) String description,
+            ProjectStatus status
     ) {
     }
 
     public record UpdateServiceRequest(
-            String name,
-            Map<String, Object> sourceDetails,
-            String runtime,
+            @Size(max = MAX_NAME) String name,
+            @Size(max = MAX_SOURCE_DETAILS) Map<String, Object> sourceDetails,
+            @Size(max = 40) String runtime,
             ResourceQuota quota,
             VolumeMount volume,
             Boolean removeVolume

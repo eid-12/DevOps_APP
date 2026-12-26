@@ -55,7 +55,10 @@ code, db = request('POST', f'/api/projects/{pid}/services', {'name': 'shop-db', 
 check('database service created', code == 201, code)
 wait_deployed(db['id'])
 conn = request('GET', f"/api/projects/services/{db['id']}/db-connection", None, t)[1]
-compose = request('GET', f"/api/projects/services/{db['id']}/deployments", None, t)[1][0].get('composeSnapshot', '')
+history = request('GET', f"/api/projects/services/{db['id']}/deployments", None, t)[1]
+check('deployment history hides platform internals', not {'composeSnapshot', 'portainerStackId', 'npmProxyHostId'} & set(history[0]))
+compose = subprocess.check_output(['docker', 'exec', s['prefix'] + '-db', 'psql', '-U', 'cloudbase', '-d', 'cloudbase', '-Atc',
+                                   f"SELECT compose_snapshot FROM deployments WHERE service_id='{db['id']}' ORDER BY started_at DESC LIMIT 1"], text=True)
 check('shown schema is what the container creates', conn['database'] == 'shop_db' and 'POSTGRES_DB: shop_db' in compose,
       (conn.get('database'), compose[:200]))
 check('generated password is 32 strong characters', len(conn['password']) == 32 and conn['password'].isalnum())

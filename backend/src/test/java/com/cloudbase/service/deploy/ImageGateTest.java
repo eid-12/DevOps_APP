@@ -1,18 +1,12 @@
-package com.cloudbase.service;
+package com.cloudbase.service.deploy;
 
-import com.cloudbase.email.EmailService;
 import com.cloudbase.entity.ProjectEntity;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.UserEntity;
-import com.cloudbase.npm.NpmClient;
-import com.cloudbase.portainer.ComposeGenerator;
 import com.cloudbase.portainer.PortainerClient;
-import com.cloudbase.repository.DeploymentRepository;
-import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.repository.UserRepository;
 import com.cloudbase.model.ServiceSourceType;
 import org.junit.jupiter.api.Test;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
@@ -20,8 +14,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -30,16 +23,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** The GHCR pull is the per-deploy access check: owner credential only, fail closed otherwise. */
-class GhcrPullTest {
+class ImageGateTest {
 
     private final PortainerClient portainer = mock(PortainerClient.class);
     private final UserRepository users = mock(UserRepository.class);
-    private final DeploymentOrchestrator orchestrator = new DeploymentOrchestrator(
-            mock(ServiceRepository.class), mock(DeploymentRepository.class), mock(ComposeGenerator.class), portainer,
-            mock(NpmClient.class), mock(DeploymentEventPublisher.class), mock(NotificationService.class),
-            mock(PlatformSettingsService.class), WebClient.builder(), mock(VanitySubdomainService.class),
-            mock(TransactionTemplate.class), users, mock(EmailService.class), mock(com.cloudbase.portainer.EdgeRouter.class),
-            mock(com.cloudbase.portainer.TenantIsolationVerifier.class));
+    private final ImageGate gate = new ImageGate(portainer, users, WebClient.builder());
+
+    private String refusal() {
+        return assertThrows(DeployRefusedException.class, () -> gate.pullWithOwnersAccess(ghcrService(), null)).getMessage();
+    }
 
     private static ServiceEntity ghcrService() {
         Map<String, Object> src = new HashMap<>();
@@ -65,15 +57,14 @@ class GhcrPullTest {
         when(portainer.hasRegistryFor("ghcr.io")).thenReturn(Mono.just(false));
         when(portainer.pullImageWithAuth("ghcr.io/tenant/app", "abc1234", "tenant", "owner-token", "ghcr.io")).thenReturn(Mono.empty());
 
-        assertNull(orchestrator.pullGhcrImage(ghcrService(), null));
+        gate.pullWithOwnersAccess(ghcrService(), null);
         verify(portainer).pullImageWithAuth("ghcr.io/tenant/app", "abc1234", "tenant", "owner-token", "ghcr.io");
     }
 
     @Test
     void refusesWithoutPackageScopeBeforeAnyPull() {
         owner("read:user repo user:email workflow");
-        String reason = orchestrator.pullGhcrImage(ghcrService(), null);
-        assertNotNull(reason);
+        String reason = refusal();
         assertTrue(reason.contains("read:packages"), reason);
         verify(portainer, never()).pullImageWithAuth(anyString(), anyString(), anyString(), anyString(), anyString());
     }
@@ -82,8 +73,7 @@ class GhcrPullTest {
     void failsClosedWhenPortainerHoldsASharedGhcrCredential() {
         owner("repo read:packages");
         when(portainer.hasRegistryFor("ghcr.io")).thenReturn(Mono.just(true));
-        String reason = orchestrator.pullGhcrImage(ghcrService(), null);
-        assertNotNull(reason);
+        refusal();
         verify(portainer, never()).pullImageWithAuth(anyString(), anyString(), anyString(), anyString(), anyString());
     }
 
@@ -93,14 +83,13 @@ class GhcrPullTest {
         when(portainer.hasRegistryFor("ghcr.io")).thenReturn(Mono.just(false));
         when(portainer.pullImageWithAuth(anyString(), anyString(), anyString(), anyString(), anyString()))
                 .thenReturn(Mono.error(new IllegalStateException("denied")));
-        String reason = orchestrator.pullGhcrImage(ghcrService(), null);
-        assertNotNull(reason);
+        String reason = refusal();
         assertTrue(reason.contains("denied"), reason);
     }
 
     @Test
     void ownerWithoutGitHubIsRefused() {
         when(users.findById("u-owner")).thenReturn(Optional.empty());
-        assertNotNull(orchestrator.pullGhcrImage(ghcrService(), null));
+        refusal();
     }
 }

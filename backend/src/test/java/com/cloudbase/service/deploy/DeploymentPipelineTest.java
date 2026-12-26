@@ -1,0 +1,166 @@
+package com.cloudbase.service.deploy;
+
+import com.cloudbase.entity.DeploymentEntity;
+import com.cloudbase.entity.ProjectEntity;
+import com.cloudbase.entity.ServiceEntity;
+import com.cloudbase.model.DeploymentStatus;
+import com.cloudbase.model.ServiceSourceType;
+import com.cloudbase.model.ServiceStatus;
+import com.cloudbase.portainer.ComposeGenerator;
+import com.cloudbase.portainer.EdgeRouter;
+import com.cloudbase.portainer.PortainerClient;
+import com.cloudbase.portainer.TenantIsolationVerifier;
+import com.cloudbase.repository.DeploymentRepository;
+import com.cloudbase.repository.ServiceRepository;
+import com.cloudbase.service.ContainerRuntimeService;
+import com.cloudbase.service.DockerJanitor;
+import com.cloudbase.service.domain.PlatformDomainService;
+import com.cloudbase.service.domain.TenantRoutingService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import reactor.core.publisher.Mono;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** The order and the exits of a deploy: nothing starts before isolation is proven, cancelling leaves nothing behind. */
+class DeploymentPipelineTest {
+
+    private final DeploymentRepository deployments = mock(DeploymentRepository.class);
+    private final ServiceRepository services = mock(ServiceRepository.class);
+    private final DeploymentRecorder recorder = mock(DeploymentRecorder.class);
+    private final ServiceVariableResolver variables = mock(ServiceVariableResolver.class);
+    private final ImageGate images = mock(ImageGate.class);
+    private final AppHealthProbe probe = mock(AppHealthProbe.class);
+    private final ComposeGenerator compose = mock(ComposeGenerator.class);
+    private final PortainerClient portainer = mock(PortainerClient.class);
+    private final EdgeRouter edge = mock(EdgeRouter.class);
+    private final TenantIsolationVerifier isolation = mock(TenantIsolationVerifier.class);
+    private final TenantRoutingService routing = mock(TenantRoutingService.class);
+    private final PlatformDomainService domains = mock(PlatformDomainService.class);
+    private final ContainerRuntimeService runtime = mock(ContainerRuntimeService.class);
+    private final DeployOutcomeNotifier notifier = mock(DeployOutcomeNotifier.class);
+    private final DeployWorker worker = mock(DeployWorker.class);
+    private final DeploymentPipeline pipeline = new DeploymentPipeline(deployments, services, recorder, variables,
+            images, probe, compose, portainer, edge, isolation, routing, domains, runtime, notifier,
+            mock(DockerJanitor.class), worker, new ServiceLocks(),
+            new TransactionTemplate(mock(PlatformTransactionManager.class)), 0);
+
+    private final ServiceEntity app = ServiceEntity.builder().id("s").name("web").sourceType(ServiceSourceType.GITHUB)
+            .status(ServiceStatus.BUILDING).latestDeploymentId("d").envVars(Map.of())
+            .project(ProjectEntity.builder().id("p").ownerId("u").name("p").build()).build();
+
+    @BeforeEach
+    void healthyHost() {
+        doAnswer(call -> {
+            call.<Runnable>getArgument(0).run(); // on this thread, so the test sees the result
+            return null;
+        }).when(worker).submit(any());
+        when(deployments.findByIdForUpdate("d")).thenReturn(Optional.of(DeploymentEntity.builder().id("d").serviceId("s")
+                .status(DeploymentStatus.QUEUED).composeSnapshot("services: {}").build()));
+        when(services.findByIdWithProject("s")).thenReturn(Optional.of(app));
+        when(compose.generateCompose(any(), any(), any())).thenReturn("services: {}");
+        when(compose.projectNetworkName("p")).thenReturn("cb-p");
+        when(compose.resolveContainerName(app)).thenReturn("cb-s");
+        when(variables.resolveReferences(any(), any())).thenReturn(new ServiceVariableResolver.Resolved(List.of(), List.of()));
+        when(recorder.isInFlight("d")).thenReturn(true);
+        when(recorder.succeeded(any(), any(), any())).thenReturn(true);
+        when(recorder.failed(any(), any(), any())).thenReturn(true);
+        when(edge.ensureEdge()).thenReturn(Mono.empty());
+        when(edge.edgeName()).thenReturn("edge");
+        when(portainer.ensureProjectNetwork(any(), any(), anyBoolean())).thenReturn(Mono.empty());
+        isolationIs(TenantIsolationVerifier.Result.PROTECTED);
+        when(portainer.upsertStack(any(), any(), any(), any(), anyBoolean())).thenReturn(Mono.just(Map.of("Id", 7)));
+        when(portainer.waitUntilRunning(any(), anyInt(), anyLong())).thenReturn(Mono.just(Map.of()));
+        when(domains.primaryHost(app)).thenReturn("app.example.test");
+    }
+
+    private void isolationIs(TenantIsolationVerifier.Result result) {
+        when(isolation.verify("cb-p")).thenReturn(new TenantIsolationVerifier.Outcome(result, "probe"));
+    }
+
+    private void verifyNothingStarted() {
+        verify(portainer, never()).upsertStack(any(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void aHealthyDeployRoutesTheAppAndChecksItsAddress() {
+        pipeline.enqueue("s", "d");
+        verify(recorder).stackAccepted("s", "d", 7);
+        verify(routing).routeNow("s");
+        verify(probe).requireAnswering("app.example.test");
+        verify(notifier).succeeded("s");
+        verify(recorder, never()).failed(any(), any(), any());
+    }
+
+    @Test
+    void withoutProvenIsolationNothingStarts() {
+        isolationIs(TenantIsolationVerifier.Result.UNVERIFIED);
+        pipeline.enqueue("s", "d");
+        verifyNothingStarted();
+        verify(recorder).failed(eq("s"), eq("d"), contains("tenant network isolation"));
+        verify(notifier).failed(eq("s"), any());
+    }
+
+    @Test
+    void aMissingImageEndsTheDeployBeforeTheHostChanges() {
+        doThrow(new DeployRefusedException("Docker image not found")).when(images).requireReady(any(), any(), any());
+        pipeline.enqueue("s", "d");
+        verify(portainer, never()).ensureProjectNetwork(any(), any(), anyBoolean());
+        verifyNothingStarted();
+        verify(recorder).failed("s", "d", "Docker image not found");
+    }
+
+    @Test
+    void cancellingBeforeTheStackLeavesTheRunningVersionAlone() {
+        when(recorder.isInFlight("d")).thenReturn(false);
+        app.setStatus(ServiceStatus.STOPPED);
+        pipeline.enqueue("s", "d");
+        verifyNothingStarted();
+        verify(runtime, never()).stop(any());
+        verify(recorder, never()).failed(any(), any(), any());
+    }
+
+    @Test
+    void stoppingWhileTheStackStartsStopsWhatItStarted() {
+        when(recorder.isInFlight("d")).thenReturn(true, true, false);
+        app.setStatus(ServiceStatus.STOPPED);
+        pipeline.enqueue("s", "d");
+        verify(recorder).stackAccepted("s", "d", 7);
+        verify(runtime).stop(app);
+        verify(recorder, never()).succeeded(any(), any(), any());
+    }
+
+    @Test
+    void anAppThatDoesNotAnswerFailsTheDeploy() {
+        doThrow(new IllegalStateException("App not reachable")).when(probe).requireAnswering(any());
+        pipeline.enqueue("s", "d");
+        verify(recorder).failed("s", "d", "App not reachable");
+        verify(recorder, never()).succeeded(any(), any(), any());
+    }
+
+    @Test
+    void aShutdownDoesNotFailTheDeploySoItCanResume() {
+        when(worker.isStopping()).thenReturn(true);
+        when(portainer.upsertStack(any(), any(), any(), any(), anyBoolean()))
+                .thenReturn(Mono.error(new IllegalStateException("interrupted")));
+        pipeline.enqueue("s", "d");
+        verify(recorder, never()).failed(any(), any(), any());
+    }
+}

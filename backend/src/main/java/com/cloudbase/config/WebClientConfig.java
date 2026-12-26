@@ -1,5 +1,7 @@
 package com.cloudbase.config;
 
+import com.cloudbase.http.HttpTimeouts;
+import io.netty.channel.ChannelOption;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.resolver.DefaultAddressResolverGroup;
@@ -16,7 +18,7 @@ import java.security.KeyStore;
 import java.util.Locale;
 
 /**
- * WebClient tuning for Windows Mini-PC environments:
+ * WebClient defaults: timeouts for every outgoing call, and what a Windows host needs:
  * <ul>
  *   <li>JDK DNS resolver (Netty async DNS often fails on some routers)</li>
  *   <li>Windows certificate store trust (AV SSL inspection like Norton installs a local CA
@@ -32,7 +34,9 @@ public class WebClientConfig {
     public WebClientCustomizer jdkDnsWebClientCustomizer() {
         return builder -> {
             HttpClient httpClient = HttpClient.create()
-                    .resolver(DefaultAddressResolverGroup.INSTANCE);
+                    .resolver(DefaultAddressResolverGroup.INSTANCE)
+                    .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, (int) HttpTimeouts.CONNECT.toMillis())
+                    .responseTimeout(HttpTimeouts.RESPONSE);
 
             SslContext windowsTrust = tryWindowsTrustSslContext();
             if (windowsTrust != null) {

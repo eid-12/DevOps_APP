@@ -2,6 +2,7 @@ package com.cloudbase.entity;
 
 import com.cloudbase.model.ProjectStatus;
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 @Entity
+@DynamicUpdate // only changed columns: concurrent writers do not undo each other's fields
 @Table(name = "projects")
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class ProjectEntity {

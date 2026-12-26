@@ -1,10 +1,9 @@
 package com.cloudbase.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.cloudbase.model.ServiceSourceType;
 import com.cloudbase.model.ServiceStatus;
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -14,6 +13,7 @@ import java.time.Instant;
 import java.util.Map;
 
 @Entity
+@DynamicUpdate // only changed columns: concurrent writers do not undo each other's fields
 @Table(name = "services")
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class ServiceEntity {
@@ -46,7 +46,6 @@ public class ServiceEntity {
     @Column(length = 36)
     private String id;
 
-    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "project_id", nullable = false)
     private ProjectEntity project;
@@ -96,7 +95,6 @@ public class ServiceEntity {
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
-    @JsonProperty("projectId")
     public String getProjectId() {
         return project != null ? project.getId() : null;
     }

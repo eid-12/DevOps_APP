@@ -3,9 +3,13 @@ package com.cloudbase.config;
 import com.cloudbase.github.GitHubOAuthException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -106,6 +110,29 @@ public class ApiExceptionHandler {
             return "Bad request";
         }
         return message;
+    }
+
+    /** The database is down or all its connections are busy: worth a retry, unlike a 500. */
+    @ExceptionHandler({DataAccessResourceFailureException.class, TransientDataAccessException.class,
+            CannotCreateTransactionException.class})
+    public ResponseEntity<Map<String, Object>> handleDatabaseUnavailable(Exception ex) {
+        log.error("Database unavailable: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "10").body(errorBody(
+                HttpStatus.SERVICE_UNAVAILABLE.value(),
+                "service_unavailable",
+                "CloudBase is temporarily unavailable. Please try again in a moment."
+        ));
+    }
+
+    /** Two requests raced for the same unique value; the database let one of them win. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleConflict(DataIntegrityViolationException ex) {
+        log.warn("Conflicting write refused: {}", ex.getMostSpecificCause().getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorBody(
+                HttpStatus.CONFLICT.value(),
+                "conflict",
+                "This was changed by another request at the same time. Reload and try again."
+        ));
     }
 
     @ExceptionHandler(Exception.class)

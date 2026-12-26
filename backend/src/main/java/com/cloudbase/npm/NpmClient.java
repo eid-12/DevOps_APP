@@ -7,6 +7,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 import com.cloudbase.service.PlatformSettingsService;
 
@@ -14,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 /**
  * Nginx Proxy Manager API client.
@@ -70,8 +72,7 @@ public class NpmClient {
             return Mono.just(Map.of("status", "disabled"));
         }
         // Brief retries: Cloudflare/tunnel occasionally resets mid-handshake.
-        return authenticate()
-                .flatMap(token -> webClient.get()
+        return withToken(token -> webClient.get()
                         .uri("/api/")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .retrieve()
@@ -112,7 +113,7 @@ public class NpmClient {
         Map<String, Object> body = proxyHostBody(fqdns, forwardHost, forwardPort);
         String label = String.join(", ", fqdns);
 
-        return authenticate().flatMap(token -> {
+        return withToken(token -> {
             if (existingHostId != null && existingHostId > 0) {
                 return webClient.put()
                         .uri("/api/nginx/proxy-hosts/{id}", existingHostId)
@@ -122,33 +123,51 @@ public class NpmClient {
                         .retrieve()
                         .bodyToMono(MAP_TYPE)
                         .map(r -> asInt(r.get("id")))
+                        // Deleted in the proxy manager by hand: make it again instead of failing every deploy.
+                        .onErrorResume(WebClientResponseException.NotFound.class, e -> createProxyHost(token, body, label))
                         .doOnSuccess(id -> log.info("Updated NPM proxy host {} → {}:{}", label, forwardHost, forwardPort));
             }
-            return webClient.post()
-                    .uri("/api/nginx/proxy-hosts")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(body)
-                    .retrieve()
-                    .bodyToMono(MAP_TYPE)
-                    .map(r -> asInt(r.get("id")))
-                    .doOnSuccess(id -> log.info("Created NPM proxy host {} → {}:{}", label, forwardHost, forwardPort));
+            return createProxyHost(token, body, label);
         });
+    }
+
+    private Mono<Integer> createProxyHost(String token, Map<String, Object> body, String label) {
+        return webClient.post()
+                .uri("/api/nginx/proxy-hosts")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .retrieve()
+                .bodyToMono(MAP_TYPE)
+                .map(r -> asInt(r.get("id")))
+                .doOnSuccess(id -> log.info("Created NPM proxy host {}", label));
     }
 
     public Mono<Void> deleteProxyHost(Integer hostId) {
         if (!isEnabled() || hostId == null || hostId <= 0) {
             return Mono.empty();
         }
-        return authenticate().flatMap(token -> webClient.delete()
+        return withToken(token -> webClient.delete()
                 .uri("/api/nginx/proxy-hosts/{id}", hostId)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .retrieve()
                 .bodyToMono(Void.class)
-                .doOnSuccess(v -> log.info("Deleted NPM proxy host id={}", hostId))
+                .doOnSuccess(v -> log.info("Deleted NPM proxy host id={}", hostId)))
                 .onErrorResume(e -> {
                     log.warn("NPM delete host {} failed: {}", hostId, e.getMessage());
                     return Mono.empty();
+                });
+    }
+
+    /**
+     * Runs a call with the cached token; when the proxy manager no longer accepts it (tokens last about a day),
+     * signs in again and repeats the call once.
+     */
+    private <T> Mono<T> withToken(Function<String, Mono<T>> call) {
+        return authenticate().flatMap(token -> call.apply(token)
+                .onErrorResume(WebClientResponseException.Unauthorized.class, e -> {
+                    cachedToken.compareAndSet(token, null);
+                    return authenticate().flatMap(call);
                 }));
     }
 

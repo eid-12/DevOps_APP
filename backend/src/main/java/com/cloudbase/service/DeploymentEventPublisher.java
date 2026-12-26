@@ -2,17 +2,22 @@ package com.cloudbase.service;
 
 import com.cloudbase.entity.DeploymentEntity;
 import com.cloudbase.entity.ServiceEntity;
+import com.cloudbase.service.support.AfterCommit;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
 
 /**
- * Publishes deployment status events via WebSocket/STOMP.
- * Frontend subscribes to /topic/deployments/{serviceId}
+ * Publishes deployment status events via WebSocket/STOMP, once the change is committed: a page that reloads on the
+ * event must find the new state. Frontend subscribes to /topic/deployments/{serviceId}.
  */
 @Service
 public class DeploymentEventPublisher {
+
+    private static final Logger log = LoggerFactory.getLogger(DeploymentEventPublisher.class);
 
     private final SimpMessagingTemplate messagingTemplate;
 
@@ -30,7 +35,7 @@ public class DeploymentEventPublisher {
         payload.put("errorMessage", deployment.getErrorMessage());
         payload.put("startedAt", deployment.getStartedAt() != null ? deployment.getStartedAt().toString() : null);
         payload.put("finishedAt", deployment.getFinishedAt() != null ? deployment.getFinishedAt().toString() : null);
-        messagingTemplate.convertAndSend("/topic/deployments/" + deployment.getServiceId(), payload);
+        send("/topic/deployments/" + deployment.getServiceId(), payload);
     }
 
     public void publishServiceStatusUpdate(ServiceEntity service) {
@@ -38,7 +43,7 @@ public class DeploymentEventPublisher {
         payload.put("serviceId", service.getId());
         payload.put("name", service.getName());
         payload.put("status", service.getStatus().name());
-        messagingTemplate.convertAndSend("/topic/services/" + service.getProject().getId(), payload);
+        send("/topic/services/" + service.getProject().getId(), payload);
     }
 
     public void publishLog(String serviceId, String deploymentId, String logLine) {
@@ -46,6 +51,16 @@ public class DeploymentEventPublisher {
         payload.put("deploymentId", deploymentId);
         payload.put("line", logLine);
         payload.put("ts", System.currentTimeMillis());
-        messagingTemplate.convertAndSend("/topic/logs/" + serviceId, payload);
+        send("/topic/logs/" + serviceId, payload);
+    }
+
+    private void send(String topic, Map<String, Object> payload) {
+        AfterCommit.run(() -> {
+            try {
+                messagingTemplate.convertAndSend(topic, payload);
+            } catch (RuntimeException e) {
+                log.debug("Live update on {} not sent: {}", topic, e.getMessage()); // pages still poll
+            }
+        });
     }
 }

@@ -237,4 +237,17 @@ public final class StartCommandValidator {
     private static ResponseStatusException reject(String message) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
+
+    /** What CloudBase's generated Dockerfile for a runtime starts when the user gives no command. */
+    public static String defaultFor(String runtime) {
+        return switch (runtime == null ? "node" : runtime.toLowerCase(Locale.ROOT)) {
+            case "java" -> "java -jar /app/app.jar";
+            case "python" -> "python -m uvicorn main:app --host 0.0.0.0 --port 8000";
+            case "go", "rust" -> "/app/app";
+            case "dotnet" -> "dotnet App.dll";
+            case "php" -> "apache2-foreground";
+            case "node" -> "nginx -g \"daemon off;\"";
+            default -> "";
+        };
+    }
 }

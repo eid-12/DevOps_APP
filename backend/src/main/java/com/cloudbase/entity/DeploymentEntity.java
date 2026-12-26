@@ -2,11 +2,13 @@ package com.cloudbase.entity;
 
 import com.cloudbase.model.DeploymentStatus;
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
 import lombok.*;
 
 import java.time.Instant;
 
 @Entity
+@DynamicUpdate // only changed columns: concurrent writers do not undo each other's fields
 @Table(name = "deployments")
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class DeploymentEntity {

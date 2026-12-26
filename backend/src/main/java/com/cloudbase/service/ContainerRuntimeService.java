@@ -4,6 +4,9 @@ import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.model.ServiceStatus;
 import com.cloudbase.portainer.ComposeGenerator;
 import com.cloudbase.portainer.PortainerClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.io.buffer.DataBufferLimitException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -16,13 +19,17 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Live container ops via Portainer Docker proxy: logs, exec, stats, lifecycle.
+ * Live operations on a service's container: logs, exec, stats, lifecycle.
  */
 @Service
 public class ContainerRuntimeService {
 
+    private static final Logger log = LoggerFactory.getLogger(ContainerRuntimeService.class);
     private static final Duration TIMEOUT = Duration.ofSeconds(8);
     private static final Duration METRICS_TIMEOUT = Duration.ofSeconds(4);
+    /** Docker gives a container 10 s to end on its own before it kills it. */
+    private static final Duration LIFECYCLE_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration EXEC_TIMEOUT = Duration.ofSeconds(25);
 
     private final PortainerClient portainerClient;
     private final ComposeGenerator composeGenerator;
@@ -51,7 +58,7 @@ public class ContainerRuntimeService {
         }
         String containerId = requireContainerId(service);
         try {
-            String out = portainerClient.exec(containerId, cmd).block(TIMEOUT);
+            String out = portainerClient.exec(containerId, cmd).block(EXEC_TIMEOUT);
             if (out == null || out.isBlank()) {
                 return List.of("(no output)");
             }
@@ -66,17 +73,31 @@ public class ContainerRuntimeService {
                 lines.remove(lines.size() - 1);
             }
             return lines.isEmpty() ? List.of("(no output)") : lines;
-        } catch (Exception e) {
-            Throwable root = e;
-            while (root.getCause() != null && root.getCause() != root) {
-                root = root.getCause();
-            }
-            String msg = root.getMessage() != null ? root.getMessage() : e.getMessage();
-            if (msg != null && (msg.contains("409") || msg.toLowerCase(Locale.ROOT).contains("restart"))) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, msg);
-            }
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Exec failed: " + msg);
+        } catch (RuntimeException e) {
+            throw execFailure(service, e);
         }
+    }
+
+    /** Says what the user can do; the raw error names internal addresses and is only logged. */
+    private static ResponseStatusException execFailure(ServiceEntity service, RuntimeException error) {
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            // Output is buffered up to WebClient's in-memory limit (256 KB), so one command cannot exhaust the API.
+            if (t instanceof DataBufferLimitException) {
+                return new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "The command printed more than 256 KB. Narrow it down, for example: your-command | head -n 200");
+            }
+            String message = String.valueOf(t.getMessage());
+            if (message.startsWith("Container is ") || message.startsWith("Container refused exec")) {
+                return new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The container is restarting or stopped. Check Logs, then try again.");
+            }
+            if (message.startsWith("Timeout on blocking read")) {
+                return new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "The command did not finish within "
+                        + EXEC_TIMEOUT.toSeconds() + " seconds. The terminal runs one short command at a time.");
+            }
+        }
+        log.warn("Exec in {} failed: {}", service.getId(), error.toString());
+        return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not run the command. Try again in a minute.");
     }
 
     public Map<String, Object> fetchMetrics(ServiceEntity service) {
@@ -94,7 +115,7 @@ public class ContainerRuntimeService {
             result.putAll(summarizeStats(stats));
         } catch (Exception e) {
             result.put("available", false);
-            result.put("error", e.getMessage());
+            log.debug("No metrics for {}: {}", service.getId(), e.getMessage());
         }
         return result;
     }
@@ -132,28 +153,40 @@ public class ContainerRuntimeService {
         }
     }
 
+    /** @throws RuntimeException when the container still runs afterwards */
     public void stop(ServiceEntity service) {
         String name = resolveName(service);
-        portainerClient.findContainerIdByName(name)
-                .flatMap(portainerClient::stopContainer)
-                .block(TIMEOUT);
+        String id = portainerClient.findContainerIdByName(name).block(TIMEOUT);
+        if (id == null || id.isBlank()) {
+            return; // never deployed: nothing runs
+        }
+        portainerClient.stopContainer(id).block(LIFECYCLE_TIMEOUT);
+        if (isRunning(id)) {
+            throw new IllegalStateException("Container " + name + " still runs after stop");
+        }
     }
 
     public void restart(ServiceEntity service) {
         String containerId = requireContainerId(service);
-        portainerClient.restartContainer(containerId).block(TIMEOUT);
+        portainerClient.restartContainer(containerId).block(LIFECYCLE_TIMEOUT);
     }
 
     public void start(ServiceEntity service) {
-        String name = resolveName(service);
-        portainerClient.findContainerIdByName(name)
-                .flatMap(portainerClient::startContainer)
-                .block(TIMEOUT);
+        String id = requireContainerId(service);
+        portainerClient.startContainer(id).block(LIFECYCLE_TIMEOUT);
+        if (!isRunning(id)) {
+            throw new IllegalStateException("Container " + resolveName(service) + " does not run after start");
+        }
+    }
+
+    private boolean isRunning(String containerId) {
+        Map<String, Object> inspect = portainerClient.inspectContainer(containerId).block(TIMEOUT);
+        return "running".equalsIgnoreCase(PortainerClient.containerState(inspect));
     }
 
     private static List<String> helpLines(ServiceEntity service) {
         List<String> lines = new ArrayList<>();
-        lines.add("CloudBase container shell (via Portainer)");
+        lines.add("CloudBase container shell");
         lines.add("Runs inside " + (service.getContainerName() != null ? service.getContainerName() : service.getName()));
         if (service.getSourceType() == com.cloudbase.model.ServiceSourceType.DATABASE) {
             Map<String, Object> src = service.getSourceDetails() != null ? service.getSourceDetails() : Map.of();

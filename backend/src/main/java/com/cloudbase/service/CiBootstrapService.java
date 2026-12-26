@@ -6,9 +6,12 @@ import com.cloudbase.entity.UserEntity;
 import java.util.Map;
 
 /**
- * B2 - bootstrap CI on a GitHub repo: Dockerfile + Actions workflow + webhook.
+ * Prepares a GitHub repository to build for CloudBase: Dockerfile, Actions workflow and webhook.
  */
 public interface CiBootstrapService {
+
+    /** Source-details flag set only by the platform; webhook deploys require it. Managed ({@code ci*}) key. */
+    String REPO_ACCESS_VERIFIED = "ciRepoAccessVerified";
 
     /**
      * Mutates/enriches sourceDetails (imageName, ciBootstrapped, …) and may write to GitHub.

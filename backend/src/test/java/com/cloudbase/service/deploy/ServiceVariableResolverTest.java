@@ -1,18 +1,11 @@
-package com.cloudbase.service;
+package com.cloudbase.service.deploy;
 
-import com.cloudbase.email.EmailService;
 import com.cloudbase.entity.ProjectEntity;
 import com.cloudbase.entity.ServiceEntity;
-import com.cloudbase.npm.NpmClient;
 import com.cloudbase.portainer.ComposeGenerator;
-import com.cloudbase.portainer.PortainerClient;
-import com.cloudbase.repository.DeploymentRepository;
 import com.cloudbase.repository.ServiceRepository;
-import com.cloudbase.repository.UserRepository;
 import com.cloudbase.model.ServiceSourceType;
 import org.junit.jupiter.api.Test;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.reactive.function.client.WebClient;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,15 +20,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /** Project shared variables follow the project; variable references resolve within the project only. */
-class ServiceVariablesTest {
+class ServiceVariableResolverTest {
 
     private final ServiceRepository services = mock(ServiceRepository.class);
-    private final DeploymentOrchestrator orchestrator = new DeploymentOrchestrator(
-            services, mock(DeploymentRepository.class), mock(ComposeGenerator.class), mock(PortainerClient.class),
-            mock(NpmClient.class), mock(DeploymentEventPublisher.class), mock(NotificationService.class),
-            mock(PlatformSettingsService.class), WebClient.builder(), mock(VanitySubdomainService.class),
-            mock(TransactionTemplate.class), mock(UserRepository.class), mock(EmailService.class),
-            mock(com.cloudbase.portainer.EdgeRouter.class), mock(com.cloudbase.portainer.TenantIsolationVerifier.class));
+    private final ServiceVariableResolver resolver = new ServiceVariableResolver(services);
 
     private static Map<String, Object> shared(String key, String value, String... serviceIds) {
         Map<String, Object> v = new HashMap<>();
@@ -62,15 +50,15 @@ class ServiceVariablesTest {
                 .sharedVariables(new ArrayList<>(List.of(shared("API_KEY", "one", "svc-a")))).build();
         ServiceEntity app = service("svc-a", "app", project, Map.of());
 
-        orchestrator.mergeSharedVariables(app, new HashMap<>());
+        resolver.mergeSharedVariables(app);
         assertEquals("one", value(app, "API_KEY"));
 
         project.setSharedVariables(new ArrayList<>(List.of(shared("API_KEY", "two", "svc-a"))));
-        orchestrator.mergeSharedVariables(app, new HashMap<>());
+        resolver.mergeSharedVariables(app);
         assertEquals("two", value(app, "API_KEY"), "a changed shared value reaches the service");
 
         project.setSharedVariables(new ArrayList<>());
-        orchestrator.mergeSharedVariables(app, new HashMap<>());
+        resolver.mergeSharedVariables(app);
         assertFalse(app.getEnvVars().containsKey("API_KEY"), "a deleted shared variable must not linger");
     }
 
@@ -81,12 +69,12 @@ class ServiceVariablesTest {
                 .build();
         ServiceEntity app = service("svc-a", "app", project, Map.of("MODE", Map.of("value", "mine", "isSecret", false)));
 
-        orchestrator.mergeSharedVariables(app, new HashMap<>());
+        resolver.mergeSharedVariables(app);
         assertEquals("mine", value(app, "MODE"), "the service's own variable overrides the project one");
         assertEquals("t", value(app, "TOKEN"));
 
         project.setSharedVariables(new ArrayList<>(List.of(shared("MODE", "shared", "svc-a"), shared("TOKEN", "t"))));
-        orchestrator.mergeSharedVariables(app, new HashMap<>());
+        resolver.mergeSharedVariables(app);
         assertFalse(app.getEnvVars().containsKey("TOKEN"), "unassigned from this service");
         assertEquals("mine", value(app, "MODE"), "the service's own variable is never removed");
     }
@@ -99,11 +87,11 @@ class ServiceVariablesTest {
         ServiceEntity db = service("svc-db", "Main DB", project, Map.of("DB_PASSWORD", Map.of("value", "p@ss$1", "isSecret", true)));
         when(services.findByProject_Id("p")).thenReturn(List.of(app, db));
 
-        List<Map<String, String>> out = orchestrator.resolveReferences(app, List.of(
+        List<Map<String, String>> out = resolver.resolveReferences(app, List.of(
                 Map.of("name", "DATABASE_URL", "value", "postgres://cbuser:${{ main db.DB_PASSWORD }}@main-db:5432/main_db"),
                 Map.of("name", "REGION", "value", "${{Project.REGION}}"),
                 Map.of("name", "OTHER", "value", "${{stranger.SECRET}}"),
-                Map.of("name", "PLAIN", "value", "no refs")), null);
+                Map.of("name", "PLAIN", "value", "no refs"))).env();
 
         assertEquals("postgres://cbuser:p@ss$1@main-db:5432/main_db", out.get(0).get("value"));
         assertEquals("eu", out.get(1).get("value"));
@@ -120,17 +108,17 @@ class ServiceVariablesTest {
                 .envVars(Map.of("DB_PASSWORD", Map.of("value", "pw", "isSecret", true))).project(project).build();
         when(services.findByProject_Id("p")).thenReturn(List.of(app, db));
 
-        List<Map<String, String>> out = orchestrator.resolveReferences(app, List.of(
+        List<Map<String, String>> out = resolver.resolveReferences(app, List.of(
                 Map.of("name", "A", "value", "${{orders-db.DB_PASSWORD}}"),
-                Map.of("name", "B", "value", "${{Orders Database.DB_PASSWORD}}")), null);
+                Map.of("name", "B", "value", "${{Orders Database.DB_PASSWORD}}"))).env();
         assertEquals("pw", out.get(0).get("value"), "by the pinned host name");
         assertEquals("pw", out.get(1).get("value"), "by the current display name");
     }
 
     @Test
     void generatedDatabasePasswordsAreLongAndUrlSafe() {
-        String a = DeploymentOrchestrator.generatePassword();
-        String b = DeploymentOrchestrator.generatePassword();
+        String a = ServiceVariableResolver.generatePassword();
+        String b = ServiceVariableResolver.generatePassword();
         assertEquals(32, a.length());
         assertTrue(a.matches("[A-Za-z0-9]+"));
         assertFalse(a.equals(b));

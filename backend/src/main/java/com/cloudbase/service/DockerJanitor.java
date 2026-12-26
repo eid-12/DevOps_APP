@@ -49,7 +49,7 @@ public class DockerJanitor {
 
     /** cb-svc-xxxx (app) and cb-wt-svc-xxxx (Watchtower) → svc-xxxx. */
     static final Pattern SERVICE_CONTAINER = Pattern.compile("^/?cb-(?:wt-)?(svc-[a-z0-9]+)$");
-    /** cb-proj-xxxx-svc-yyyy → svc-yyyy (see DeploymentOrchestrator.stackName). */
+    /** cb-proj-xxxx-svc-yyyy → svc-yyyy (see StackNames). */
     static final Pattern SERVICE_STACK = Pattern.compile("^cb-proj-[a-z0-9]+-(svc-[a-z0-9]+)$");
     /** Images CloudBase itself pulls for database services. */
     static final Set<String> DATABASE_REPOS = Set.of("postgres", "mysql", "redis", "mongo");

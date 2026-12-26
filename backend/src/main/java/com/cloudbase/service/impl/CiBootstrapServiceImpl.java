@@ -64,7 +64,7 @@ public class CiBootstrapServiceImpl implements CiBootstrapService {
         }
         String startCommand = String.valueOf(src.getOrDefault("startCommand", ""));
         if (!StringUtils.hasText(startCommand) || "null".equals(startCommand)) {
-            startCommand = defaultStartCommand(runtime);
+            startCommand = StartCommandValidator.defaultFor(runtime);
         }
         var validated = StartCommandValidator.validateRequired(startCommand);
         startCommand = validated.normalized();
@@ -184,40 +184,19 @@ public class CiBootstrapServiceImpl implements CiBootstrapService {
         }
     }
 
-    /** Source-details flag set only by the platform; webhook deploys require it. Managed ({@code ci*}) key. */
-    public static final String REPO_ACCESS_VERIFIED = "ciRepoAccessVerified";
-
     public static String unauthorizedRepoMessage(OwnerRepo or) {
         return "Your connected GitHub account cannot push to " + or.owner() + "/" + or.repo()
                 + ". Pick a repository you own or have write access to, or ask its owner to add you as a collaborator.";
     }
 
-    private static String sanitize(String name) {
-        return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9-]", "-").replaceAll("^-+|-+$", "");
-    }
-
-    static String defaultStartCommand(String runtime) {
-        String r = runtime == null ? "node" : runtime.toLowerCase(Locale.ROOT);
-        return switch (r) {
-            case "java" -> "java -jar /app/app.jar";
-            case "python" -> "python -m uvicorn main:app --host 0.0.0.0 --port 8000";
-            case "go" -> "/app/app";
-            case "dotnet" -> "dotnet App.dll";
-            case "php" -> "apache2-foreground";
-            case "rust" -> "/app/app";
-            case "node" -> "nginx -g \"daemon off;\"";
-            default -> "";
-        };
-    }
-
     static String dockerfileFor(String runtime) {
-        return dockerfileFor(runtime, defaultStartCommand(runtime));
+        return dockerfileFor(runtime, StartCommandValidator.defaultFor(runtime));
     }
 
     static String dockerfileFor(String runtime, String startCommand) {
         String r = runtime == null ? "node" : runtime.toLowerCase(Locale.ROOT);
         String cmd = (startCommand == null || startCommand.isBlank())
-                ? defaultStartCommand(r)
+                ? StartCommandValidator.defaultFor(r)
                 : startCommand.trim();
         String cmdJson = toJsonExecArray(cmd);
         return switch (r) {

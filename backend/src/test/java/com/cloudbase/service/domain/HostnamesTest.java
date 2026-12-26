@@ -1,4 +1,4 @@
-package com.cloudbase.service.impl;
+package com.cloudbase.service.domain;
 
 import org.junit.jupiter.api.Test;
 
@@ -9,25 +9,25 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /** Custom domains: what people paste is cleaned up, anything else is refused with a reason, never silently changed. */
-class CustomHostnameTest {
+class HostnamesTest {
 
     private static String check(String typed) {
-        return ProjectServiceImpl.hostnameProblem(ProjectServiceImpl.normalizeHostname(typed));
+        return Hostnames.problem(Hostnames.normalize(typed));
     }
 
     @Test
     void pastedUrlsAndCapitalsBecomeTheHostname() {
-        assertEquals("app.example.com", ProjectServiceImpl.normalizeHostname("  HTTPS://App.Example.com/login?x=1 "));
-        assertEquals("app.example.com", ProjectServiceImpl.normalizeHostname("app.example.com."));
-        assertEquals("shop.example.co.uk", ProjectServiceImpl.normalizeHostname("http://shop.example.co.uk#top"));
+        assertEquals("app.example.com", Hostnames.normalize("  HTTPS://App.Example.com/login?x=1 "));
+        assertEquals("app.example.com", Hostnames.normalize("app.example.com."));
+        assertEquals("shop.example.co.uk", Hostnames.normalize("http://shop.example.co.uk#top"));
     }
 
     @Test
     void internationalNamesBecomePunycode() {
-        String arabic = ProjectServiceImpl.normalizeHostname("متجر.السعودية");
+        String arabic = Hostnames.normalize("متجر.السعودية");
         assertEquals(true, arabic.startsWith("xn--") && arabic.endsWith(".xn--mgberp4a5d4ar"), arabic);
         assertEquals(arabic, java.net.IDN.toASCII("متجر.السعودية"));
-        assertNull(ProjectServiceImpl.hostnameProblem(arabic));
+        assertNull(Hostnames.problem(arabic));
     }
 
     @Test

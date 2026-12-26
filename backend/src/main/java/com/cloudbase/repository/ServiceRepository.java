@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +49,40 @@ public interface ServiceRepository extends JpaRepository<ServiceEntity, String> 
             where s.id = :id
             """)
     Optional<ServiceEntity> findByIdWithProject(@Param("id") String id);
+
+    /** Still on the host although their owner may no longer run anything (admins are exempt). */
+    @Query("""
+            select s from ServiceEntity s
+            join fetch s.project p
+            where s.portainerStackId is not null
+              and p.ownerId in (
+                select u.id from UserEntity u
+                where u.role <> com.cloudbase.model.UserRole.ADMIN
+                  and (u.deploymentEnabled = false or u.accountStatus <> com.cloudbase.model.AccountStatus.ACTIVE))
+            """)
+    List<ServiceEntity> findDeployedOfBlockedOwners();
+
+    @Query("select s from ServiceEntity s join fetch s.project")
+    List<ServiceEntity> findAllWithProject();
+
+    @Query("select s from ServiceEntity s join fetch s.project p where p.id = :projectId")
+    List<ServiceEntity> findByProjectIdWithProject(@Param("projectId") String projectId);
+
+    @Query("""
+            select distinct s.project.id from ServiceEntity s
+            where s.portainerStackId is not null
+              and s.sourceType <> com.cloudbase.model.ServiceSourceType.DATABASE
+            """)
+    List<String> findProjectIdsWithDeployedApps();
+
+    /**
+     * Record the status Docker reports, unless something else changed it since it was read: a page view must never
+     * overwrite the DEPLOYING or STOPPED another request just set.
+     */
+    @Transactional
+    @Modifying
+    @Query("update ServiceEntity s set s.status = :live where s.id = :id and s.status = :seen")
+    int updateStatusIfUnchanged(@Param("id") String id, @Param("seen") ServiceStatus seen, @Param("live") ServiceStatus live);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""

@@ -1,8 +1,10 @@
 package com.cloudbase.config;
 
+import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.model.ServiceSourceType;
 import com.cloudbase.repository.ServiceRepository;
-import com.cloudbase.service.DeploymentOrchestrator;
+import com.cloudbase.service.domain.PlatformDomainService;
+import com.cloudbase.service.domain.TenantRoutingService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -10,54 +12,42 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Ensures DATABASE services have no public hosts and refreshes NPM proxies.
- * Preserves each account's one claimed vanity subdomain; other hosts stay opaque.
+ * At startup: every app has a valid platform address, no database has a public one, and the proxy hosts match.
+ * Keeps each account's vanity name.
  */
 @Component
 public class OpaqueDomainMigrator implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(OpaqueDomainMigrator.class);
 
-    private final ServiceRepository serviceRepository;
-    private final DeploymentOrchestrator orchestrator;
+    private final ServiceRepository services;
+    private final PlatformDomainService domains;
+    private final TenantRoutingService routing;
 
-    public OpaqueDomainMigrator(ServiceRepository serviceRepository, DeploymentOrchestrator orchestrator) {
-        this.serviceRepository = serviceRepository;
-        this.orchestrator = orchestrator;
+    public OpaqueDomainMigrator(ServiceRepository services, PlatformDomainService domains, TenantRoutingService routing) {
+        this.services = services;
+        this.domains = domains;
+        this.routing = routing;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        int rewritten = 0;
-        for (var service : serviceRepository.findAll()) {
-            try {
-                if (service.getSourceType() == ServiceSourceType.DATABASE) {
-                    if (service.getSubdomain() != null || service.getCustomDomain() != null) {
-                        service.setSubdomain(null);
-                        service.setCustomDomain(null);
-                        serviceRepository.save(service);
-                        rewritten++;
-                    }
-                    continue;
-                }
-                String before = service.getSubdomain();
-                orchestrator.ensureOpaquePlatformDomain(service);
-                if (before == null || !before.equalsIgnoreCase(service.getSubdomain())) {
-                    rewritten++;
-                }
-                try {
-                    orchestrator.ensureProxyHost(service);
-                } catch (Exception e) {
-                    log.warn("NPM refresh failed for {}: {}", service.getId(), e.getMessage());
-                }
-            } catch (Exception e) {
-                log.warn("Opaque domain migration skipped for {}: {}", service.getId(), e.getMessage());
+        List<String> apps = new ArrayList<>();
+        for (ServiceEntity service : services.findAllWithProject()) {
+            if (service.getSourceType() == ServiceSourceType.DATABASE) {
+                service.setSubdomain(null);
+                service.setCustomDomain(null);
+                continue;
             }
+            domains.ensurePlatformDomain(service);
+            apps.add(service.getId());
         }
-        if (rewritten > 0) {
-            log.info("Opaque domain migration: rewritten {} platform host(s)", rewritten);
-        }
+        routing.routeAllAfterCommit(apps);
+        log.info("Checked the public addresses of {} app(s)", apps.size());
     }
 }

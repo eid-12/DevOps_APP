@@ -8,38 +8,27 @@ import com.cloudbase.dto.AuthDtos.MessageResponse;
 import com.cloudbase.dto.PublicDtos.PlatformStatusResponse;
 import com.cloudbase.email.EmailService;
 import com.cloudbase.email.ResendProperties;
-import com.cloudbase.entity.DeploymentEntity;
-import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.UserEntity;
 import com.cloudbase.model.AccountStatus;
 import com.cloudbase.model.AuditAction;
-import com.cloudbase.model.DeploymentStatus;
-import com.cloudbase.model.ServiceStatus;
 import com.cloudbase.model.UserAccount;
 import com.cloudbase.model.UserRole;
 import com.cloudbase.npm.NpmClient;
 import com.cloudbase.portainer.PortainerClient;
-import com.cloudbase.repository.DeploymentRepository;
-import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.repository.UserRepository;
 import com.cloudbase.security.JwtService;
 import com.cloudbase.service.AdminService;
 import com.cloudbase.service.AuditService;
-import com.cloudbase.service.DeploymentOrchestrator;
 import com.cloudbase.service.PlatformSettingsService;
+import com.cloudbase.service.deploy.RuntimeRevocationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -51,8 +40,6 @@ public class AdminServiceImpl implements AdminService {
     private static final Logger log = LoggerFactory.getLogger(AdminServiceImpl.class);
 
     private final UserRepository userRepository;
-    private final ServiceRepository serviceRepository;
-    private final DeploymentRepository deploymentRepository;
     private final PortainerClient portainerClient;
     private final NpmClient npmClient;
     private final EmailService emailService;
@@ -60,8 +47,7 @@ public class AdminServiceImpl implements AdminService {
     private final ResendProperties resendProperties;
     private final AuditService auditService;
     private final PlatformSettingsService platformSettingsService;
-    private final DeploymentOrchestrator orchestrator;
-    private final TransactionTemplate requiresNewTx;
+    private final RuntimeRevocationService runtimeRevocation;
 
     private com.cloudbase.security.SecurityAlerts securityAlerts;
 
@@ -72,8 +58,6 @@ public class AdminServiceImpl implements AdminService {
 
     public AdminServiceImpl(
             UserRepository userRepository,
-            ServiceRepository serviceRepository,
-            DeploymentRepository deploymentRepository,
             PortainerClient portainerClient,
             NpmClient npmClient,
             EmailService emailService,
@@ -81,12 +65,9 @@ public class AdminServiceImpl implements AdminService {
             ResendProperties resendProperties,
             AuditService auditService,
             PlatformSettingsService platformSettingsService,
-            DeploymentOrchestrator orchestrator,
-            org.springframework.transaction.PlatformTransactionManager txManager
+            RuntimeRevocationService runtimeRevocation
     ) {
         this.userRepository = userRepository;
-        this.serviceRepository = serviceRepository;
-        this.deploymentRepository = deploymentRepository;
         this.portainerClient = portainerClient;
         this.npmClient = npmClient;
         this.emailService = emailService;
@@ -94,9 +75,7 @@ public class AdminServiceImpl implements AdminService {
         this.resendProperties = resendProperties;
         this.auditService = auditService;
         this.platformSettingsService = platformSettingsService;
-        this.orchestrator = orchestrator;
-        this.requiresNewTx = new TransactionTemplate(txManager);
-        this.requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.runtimeRevocation = runtimeRevocation;
     }
 
     @Override
@@ -129,7 +108,7 @@ public class AdminServiceImpl implements AdminService {
             }
         }
         if (!enabled && wasEnabled) {
-            scheduleRuntimeRevoke(saved.getId(), "deployment access disabled");
+            runtimeRevocation.revokeAfterCommit(saved.getId(), "deployment access disabled");
         }
         return AuthServiceImpl.toModel(saved);
     }
@@ -170,65 +149,9 @@ public class AdminServiceImpl implements AdminService {
                 : "Account set to " + status.name();
         auditService.record(actor, action, saved.getName(), details);
         if (revokeRuntime) {
-            scheduleRuntimeRevoke(saved.getId(), "account " + status.name().toLowerCase());
+            runtimeRevocation.revokeAfterCommit(saved.getId(), "account " + status.name().toLowerCase());
         }
         return AuthServiceImpl.toModel(saved);
-    }
-
-    /**
-     * Tear down Portainer/NPM after the admin flag commit succeeds so a Portainer outage
-     * cannot roll back the disable/suspend decision.
-     */
-    private void scheduleRuntimeRevoke(String ownerUserId, String reason) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            revokeAllUserRuntime(ownerUserId, reason);
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                revokeAllUserRuntime(ownerUserId, reason);
-            }
-        });
-    }
-
-    private void revokeAllUserRuntime(String ownerUserId, String reason) {
-        log.info("Revoking all runtime for user={} reason={}", ownerUserId, reason);
-        // REQUIRES_NEW so OSIV / outer request session cannot overwrite STOPPED rows on flush.
-        requiresNewTx.executeWithoutResult(status -> {
-            List<ServiceEntity> services = serviceRepository.findByOwnerIdWithProject(ownerUserId);
-            Instant now = Instant.now();
-            int revoked = 0;
-            for (ServiceEntity service : services) {
-                try {
-                    cancelActiveDeployments(service.getId(), now, reason);
-                    orchestrator.revokeRuntimeKeepData(service);
-                    int updated = serviceRepository.markStoppedClearRuntime(service.getId());
-                    log.info("Revoked service={} dbRowsUpdated={}", service.getId(), updated);
-                    revoked++;
-                } catch (Exception e) {
-                    log.warn("Failed to revoke runtime for service {}: {}", service.getId(), e.toString());
-                }
-            }
-            log.info("Revoked runtime for user={} services={} reason={}", ownerUserId, revoked, reason);
-        });
-    }
-
-    private void cancelActiveDeployments(String serviceId, Instant now, String reason) {
-        List<DeploymentEntity> active = deploymentRepository.findByServiceIdAndStatusInAndFinishedAtIsNull(
-                serviceId,
-                List.of(DeploymentStatus.QUEUED, DeploymentStatus.BUILDING, DeploymentStatus.DEPLOYING)
-        );
-        for (DeploymentEntity dep : active) {
-            dep.setStatus(DeploymentStatus.CANCELLED);
-            dep.setFinishedAt(now);
-            dep.setLogs((dep.getLogs() == null ? "" : dep.getLogs() + "\n")
-                    + "Cancelled — " + reason);
-            if (dep.getErrorMessage() == null || dep.getErrorMessage().isBlank()) {
-                dep.setErrorMessage("Cancelled — " + reason);
-            }
-            deploymentRepository.save(dep);
-        }
     }
 
     @Override

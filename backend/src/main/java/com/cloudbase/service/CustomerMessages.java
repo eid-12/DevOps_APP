@@ -25,7 +25,7 @@ public final class CustomerMessages {
                     + "0.0.0.0 and on the container port set in Settings, then look at Logs.";
 
     /** "Container is exited (exit=1, ...)" from PortainerClient. */
-    private static final Pattern STOPPED = Pattern.compile("container is (?:exited|dead)(?:.*?exit[= ](\\d+))?");
+    private static final Pattern STOPPED = Pattern.compile("container is (?:exited|dead|restarting)(?:.*?exit[= ](\\d+))?");
 
     private static final Pattern UNREACHABLE = Pattern.compile(
             "connection refused|getsockopt|connect timed out|read timed out|timeout|timed out|unknownhost|"
@@ -48,7 +48,9 @@ public final class CustomerMessages {
     /** The owner-facing text for a failure with this raw message. */
     public static String deployFailure(String raw) {
         if (raw == null || raw.isBlank()) return PLATFORM_FAILED;
-        String lower = raw.toLowerCase(Locale.ROOT);
+        // A link to the owner's own GitHub run is meant for them; it is neither internal nor an error code.
+        String checked = raw.replaceAll("https://github\\.com/\\S+", "");
+        String lower = checked.toLowerCase(Locale.ROOT);
         // The owner's app, not the platform: checked first, since an app answering 502 is not our outage.
         if (lower.startsWith("app ")) return APP_NOT_ANSWERING;
         java.util.regex.Matcher stopped = STOPPED.matcher(lower);
@@ -61,7 +63,7 @@ public final class CustomerMessages {
         if (UNREACHABLE.matcher(lower).find()) return PLATFORM_UNREACHABLE;
         // Messages CloudBase wrote for the owner pass through, without any "Details: <raw>" tail.
         String text = raw.replaceFirst("(?s)\\s*Details:.*$", "").trim();
-        if (text.isEmpty() || INTERNAL.matcher(text).find()) return PLATFORM_FAILED;
+        if (text.isEmpty() || INTERNAL.matcher(checked.replaceFirst("(?s)\\s*Details:.*$", "")).find()) return PLATFORM_FAILED;
         return text.length() > 400 ? text.substring(0, 400) + "…" : text;
     }
 }

@@ -42,6 +42,13 @@ public class JsonSecurityErrorHandler implements AuthenticationEntryPoint, Acces
         write(response, HttpStatus.FORBIDDEN, "forbidden", "You do not have access to this resource");
     }
 
+    /** The database cannot be asked whether the session is valid. */
+    void unavailable(HttpServletResponse response) throws IOException {
+        response.setHeader("Retry-After", "10");
+        write(response, HttpStatus.SERVICE_UNAVAILABLE, "service_unavailable",
+                "CloudBase is temporarily unavailable. Please try again in a moment.");
+    }
+
     private void write(HttpServletResponse response, HttpStatus status, String error, String message)
             throws IOException {
         Map<String, Object> body = new LinkedHashMap<>();

@@ -1,13 +1,15 @@
 package com.cloudbase.portainer;
 
+import com.cloudbase.http.HttpTimeouts;
+import com.cloudbase.service.PlatformSettingsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
-import com.cloudbase.service.PlatformSettingsService;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -106,9 +108,32 @@ public class PortainerClient {
             Integer existingStackId,
             boolean pullImage
     ) {
-        if (existingStackId != null) {
-            return updateStack(existingStackId, composeContent, env, pullImage);
+        Mono<Map<String, Object>> byName = Mono.defer(() -> upsertStackByName(stackName, composeContent, env, pullImage));
+        if (existingStackId == null) {
+            return byName;
         }
+        // A stack someone removed in Portainer is simply created again.
+        return updateStack(existingStackId, composeContent, env, pullImage)
+                .onErrorResume(StackException.class, e -> e.status == 404 ? byName : Mono.error(e));
+    }
+
+    /** Portainer's own explanation of a failed stack call; it says, for example, which image is missing. */
+    private static final class StackException extends IllegalStateException {
+        private final int status;
+
+        StackException(String action, int status, String detail) {
+            super("Portainer stack " + action + " failed (" + status + "): " + detail);
+            this.status = status;
+        }
+    }
+
+    private static Mono<Throwable> stackError(String action, ClientResponse response) {
+        return response.bodyToMono(String.class).defaultIfEmpty(response.statusCode().toString())
+                .map(body -> new StackException(action, response.statusCode().value(), truncate(body)));
+    }
+
+    private Mono<Map<String, Object>> upsertStackByName(String stackName, String composeContent,
+                                                        List<Map<String, String>> env, boolean pullImage) {
         return findStackByName(stackName)
                 .flatMap(found -> {
                     if (found != null && found.get("Id") != null) {
@@ -116,7 +141,7 @@ public class PortainerClient {
                     }
                     return createStack(stackName, composeContent, env);
                 })
-                .switchIfEmpty(createStack(stackName, composeContent, env));
+                .switchIfEmpty(Mono.defer(() -> createStack(stackName, composeContent, env)));
     }
 
     public Mono<Map<String, Object>> createStack(
@@ -138,14 +163,10 @@ public class PortainerClient {
                         .queryParam("endpointId", endpointId)
                         .build())
                 .contentType(MediaType.APPLICATION_JSON)
+                .httpRequest(HttpTimeouts.slow())
                 .bodyValue(body)
                 .retrieve()
-                .onStatus(s -> s.isError(), resp -> resp.bodyToMono(String.class).defaultIfEmpty("").flatMap(b -> {
-                    String detail = b == null || b.isBlank() ? resp.statusCode().toString() : b;
-                    log.error("Stack create failed for {}: {}", stackName, detail);
-                    return Mono.error(new IllegalStateException(
-                            "Portainer stack create failed (" + resp.statusCode().value() + "): " + truncate(detail)));
-                }))
+                .onStatus(s -> s.isError(), resp -> stackError("create", resp))
                 .bodyToMono(MAP_TYPE)
                 .doOnSuccess(r -> log.info("Created Portainer stack {}", stackName));
     }
@@ -176,8 +197,10 @@ public class PortainerClient {
                         .queryParam("endpointId", endpointId)
                         .build(stackId))
                 .contentType(MediaType.APPLICATION_JSON)
+                .httpRequest(HttpTimeouts.slow())
                 .bodyValue(body)
                 .retrieve()
+                .onStatus(s -> s.isError(), resp -> stackError("update", resp))
                 .bodyToMono(MAP_TYPE)
                 .doOnSuccess(r -> log.info("Updated Portainer stack id={}", stackId))
                 .doOnError(e -> log.error("Stack update failed for id {}: {}", stackId, e.getMessage()));
@@ -430,6 +453,7 @@ public class PortainerClient {
                         .queryParam("tag", tag)
                         .build(endpointId))
                 .header("X-Registry-Auth", auth)
+                .httpRequest(HttpTimeouts.slow())
                 .retrieve()
                 .bodyToMono(String.class)
                 .defaultIfEmpty("")
@@ -633,6 +657,7 @@ public class PortainerClient {
         Mono<Void> pull = webClient.post()
                 .uri(b -> b.path("/api/endpoints/{eid}/docker/images/create")
                         .queryParam("fromImage", WIPE_IMAGE).queryParam("tag", WIPE_DIGEST).build(endpointId))
+                .httpRequest(HttpTimeouts.slow())
                 .retrieve()
                 .bodyToMono(byte[].class)
                 .then()
@@ -738,6 +763,7 @@ public class PortainerClient {
         Mono<Void> pull = webClient.post()
                 .uri(b -> b.path("/api/endpoints/{eid}/docker/images/create")
                         .queryParam("fromImage", image).queryParam("tag", tag).build(endpointId))
+                .httpRequest(HttpTimeouts.slow())
                 .retrieve()
                 .bodyToMono(byte[].class)
                 .then();
@@ -897,10 +923,7 @@ public class PortainerClient {
                 .bodyValue("{}")
                 .retrieve()
                 .bodyToMono(Void.class)
-                .onErrorResume(e -> {
-                    log.warn("Container stop failed id={}: {}", containerId, e.getMessage());
-                    return Mono.empty();
-                });
+                .doOnError(e -> log.warn("Container stop failed id={}: {}", containerId, e.getMessage()));
     }
 
     public Mono<Void> startContainer(String containerId) {
@@ -911,10 +934,7 @@ public class PortainerClient {
                 .bodyValue("{}")
                 .retrieve()
                 .bodyToMono(Void.class)
-                .onErrorResume(e -> {
-                    log.warn("Container start failed id={}: {}", containerId, e.getMessage());
-                    return Mono.empty();
-                });
+                .doOnError(e -> log.warn("Container start failed id={}: {}", containerId, e.getMessage()));
     }
 
     public Mono<Void> restartContainer(String containerId) {
@@ -926,11 +946,6 @@ public class PortainerClient {
                 .retrieve()
                 .bodyToMono(Void.class)
                 .doOnError(e -> log.warn("Container restart failed id={}: {}", containerId, e.getMessage()));
-    }
-
-    /** Convenience wrapper kept for existing deploy callers. */
-    public Mono<Map<String, Object>> deployStack(String stackName, String composeContent, int ignoredEndpointId) {
-        return upsertStack(stackName, composeContent, List.of(), null, true);
     }
 
     /**

@@ -90,7 +90,8 @@ sid = ids.pop()
 d = settle(sid)
 check('deployment reaches SUCCESS through the real logic', d[0]['status'] == 'SUCCESS', d[0].get('errorMessage'))
 check('service is RUNNING', request('GET', '/api/projects/services/' + sid, token=t)[1]['status'] == 'RUNNING')
-check('one simulated stack exists', len(stacks()) == 1, stacks())
+own_stacks = lambda: [x for x in stacks() if x['Name'].startswith(f'cb-{pid}-')]
+check('one simulated stack exists', len(own_stacks()) == 1, own_stacks())
 
 # Network isolation: each project has its own network (the proxy joins it for apps); never the platform network
 pnet = 'project-' + pid
@@ -267,6 +268,6 @@ check('service is still listed after failed delete', len(request('GET', f'/api/p
 mock('rm', '-f', '/tmp/fail-delete')
 code = request('DELETE', '/api/projects/' + pid, token=t)[0]
 check('retrying the delete succeeds', code == 204 and request('GET', '/api/projects/' + pid, token=t)[0] == 404, code)
-check('no simulated stack of this project remains', len(stacks()) == 0, stacks())
+check('no simulated stack of this project remains', len(own_stacks()) == 0, own_stacks())
 print(f'{sum(results)}/{len(results)} deployment checks passed (simulated infrastructure)')
 sys.exit(0 if all(results) else 1)

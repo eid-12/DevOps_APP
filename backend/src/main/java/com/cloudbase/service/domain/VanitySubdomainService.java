@@ -1,26 +1,27 @@
-package com.cloudbase.service;
+package com.cloudbase.service.domain;
 
 import com.cloudbase.dto.ProjectDtos.DomainCheckResponse;
 import com.cloudbase.dto.ProjectDtos.VanityStatusResponse;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.UserEntity;
 import com.cloudbase.model.ServiceSourceType;
-import com.cloudbase.model.UserRole;
 import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.repository.UserRepository;
-import org.springframework.context.annotation.Lazy;
+import com.cloudbase.service.support.AccessGuard;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
  * Enforces: one vanity platform subdomain per user account.
- * Format: {slug}.{baseDomain}. Everything else stays opaque random (cloudbase####).
+ * Format: {slug}.{baseDomain}. Everything else keeps its random name (cloudbase####).
  */
 @Service
 public class VanitySubdomainService {
@@ -48,74 +49,39 @@ public class VanitySubdomainService {
 
     private final UserRepository userRepository;
     private final ServiceRepository serviceRepository;
-    private final PlatformSettingsService platformSettings;
-    private final DeploymentOrchestrator orchestrator;
+    private final AccessGuard access;
+    private final PlatformDomainService domains;
+    private final TenantRoutingService routing;
 
     public VanitySubdomainService(
             UserRepository userRepository,
             ServiceRepository serviceRepository,
-            PlatformSettingsService platformSettings,
-            @Lazy DeploymentOrchestrator orchestrator
+            AccessGuard access,
+            PlatformDomainService domains,
+            TenantRoutingService routing
     ) {
         this.userRepository = userRepository;
         this.serviceRepository = serviceRepository;
-        this.platformSettings = platformSettings;
-        this.orchestrator = orchestrator;
+        this.access = access;
+        this.domains = domains;
+        this.routing = routing;
     }
 
-    public String baseDomain() {
-        String d = platformSettings.get(PlatformSettingsService.BASE_DOMAIN);
-        return (d == null || d.isBlank()) ? "cloudbase.website" : d.trim().toLowerCase(Locale.ROOT);
+    private String toFqdn(String slug) {
+        return slug.trim().toLowerCase(Locale.ROOT) + "." + domains.baseDomain();
     }
 
-    public String toFqdn(String slug) {
-        return normalizeSlug(slug) + "." + baseDomain();
-    }
-
-    public boolean isVanityFqdn(String host) {
-        if (host == null || host.isBlank()) {
-            return false;
-        }
-        String h = host.trim().toLowerCase(Locale.ROOT);
-        String suffix = "." + baseDomain();
-        if (!h.endsWith(suffix)) {
-            return false;
-        }
-        String slug = h.substring(0, h.length() - suffix.length());
-        return validateSlugOrNull(slug) == null && !orchestrator.isOpaquePlatformDomain(h);
-    }
-
-    /** Keep this service's platform host if it is the account's claimed vanity. */
-    public boolean isClaimedVanityForService(ServiceEntity service) {
-        if (service == null || service.getProject() == null) {
-            return false;
-        }
-        String ownerId = service.getProject().getOwnerId();
-        if (ownerId == null) {
-            return false;
-        }
-        UserEntity owner = userRepository.findById(ownerId).orElse(null);
-        if (owner == null || owner.getVanitySlug() == null || owner.getVanitySlug().isBlank()) {
-            return false;
-        }
-        if (owner.getVanityServiceId() == null || !owner.getVanityServiceId().equals(service.getId())) {
-            return false;
-        }
-        String expected = toFqdn(owner.getVanitySlug());
-        String current = service.getSubdomain() == null ? "" : service.getSubdomain().trim().toLowerCase(Locale.ROOT);
-        return expected.equalsIgnoreCase(current);
-    }
-
+    @Transactional(readOnly = true)
     public VanityStatusResponse status(UserEntity actor, String serviceId) {
         ServiceEntity service = requireRoutableService(serviceId, actor);
-        UserEntity owner = ownerOf(service);
+        UserEntity owner = access.ownerOf(service.getProject());
         String slug = owner.getVanitySlug();
         String fqdn = (slug == null || slug.isBlank()) ? null : toFqdn(slug);
         boolean holds = service.getId().equals(owner.getVanityServiceId())
                 && fqdn != null
                 && fqdn.equalsIgnoreCase(nullToEmpty(service.getSubdomain()));
         return new VanityStatusResponse(
-                baseDomain(),
+                domains.baseDomain(),
                 1,
                 slug,
                 fqdn,
@@ -124,9 +90,10 @@ public class VanitySubdomainService {
         );
     }
 
+    @Transactional(readOnly = true)
     public DomainCheckResponse check(UserEntity actor, String serviceId, String rawSlug) {
         ServiceEntity service = requireRoutableService(serviceId, actor);
-        UserEntity owner = ownerOf(service);
+        UserEntity owner = access.ownerOf(service.getProject());
         String slug = normalizeSlug(rawSlug);
         if (slug.isBlank()) {
             return new DomainCheckResponse("", false, "Enter a subdomain slug (3–30 characters)");
@@ -151,7 +118,9 @@ public class VanitySubdomainService {
         }
 
         // Hostname already used as platform or custom domain on any service
-        if (hostnameTaken(fqdn, serviceId)) {
+        // (unless it is this account's own name, moving over from its other service)
+        boolean movesOwnName = slug.equalsIgnoreCase(nullToEmpty(owner.getVanitySlug())) && owner.getVanityServiceId() != null;
+        if (!movesOwnName && domains.isTakenByOther(fqdn, serviceId)) {
             return new DomainCheckResponse(fqdn, false, "Subdomain already in use");
         }
 
@@ -163,7 +132,7 @@ public class VanitySubdomainService {
             return new DomainCheckResponse(
                     fqdn,
                     false,
-                    "This account already claimed `" + owner.getVanitySlug() + "." + baseDomain()
+                    "This account already claimed `" + owner.getVanitySlug() + "." + domains.baseDomain()
                             + "` on another service. Release it first, or move that same slug here."
             );
         }
@@ -187,28 +156,27 @@ public class VanitySubdomainService {
 
     @Transactional
     public ServiceEntity claim(UserEntity actor, String serviceId, String rawSlug) {
+        AccessGuard.requireCanManage(actor);
+        requireRoutableService(serviceId, actor);
+        ServiceEntity service = access.lockedService(serviceId); // two claims at once take turns
         DomainCheckResponse check = check(actor, serviceId, rawSlug);
         if (!check.available()) {
             throw new ResponseStatusException(
-                    check.reason() != null && check.reason().toLowerCase(Locale.ROOT).contains("taken")
-                            ? HttpStatus.CONFLICT
-                            : HttpStatus.BAD_REQUEST,
-                    check.reason()
-            );
+                    check.reason().toLowerCase(Locale.ROOT).contains("taken") ? HttpStatus.CONFLICT : HttpStatus.BAD_REQUEST,
+                    check.reason());
         }
-
-        ServiceEntity service = requireRoutableService(serviceId, actor);
-        UserEntity owner = ownerOf(service);
+        UserEntity owner = access.ownerOf(service.getProject());
         String slug = normalizeSlug(rawSlug);
-        String fqdn = toFqdn(slug);
+
+        List<String> changed = new ArrayList<>();
 
         // Move away from previous service if needed
         if (owner.getVanityServiceId() != null && !owner.getVanityServiceId().equals(serviceId)) {
             serviceRepository.findById(owner.getVanityServiceId()).ifPresent(prev -> {
-                if (!orchestrator.isOpaquePlatformDomain(prev.getSubdomain())) {
-                    prev.setSubdomain(orchestrator.allocateOpaqueFqdn(prev.getId()));
-                    serviceRepository.save(prev);
-                    orchestrator.ensureProxyHost(prev);
+                if (!domains.isRandomName(prev.getSubdomain())) {
+                    prev.setSubdomain(domains.allocate(prev.getId()));
+                    serviceRepository.saveAndFlush(prev); // frees the name before the other service takes it
+                    changed.add(prev.getId()); // first: the proxy refuses a name that another host still has
                 }
             });
         }
@@ -217,19 +185,22 @@ public class VanitySubdomainService {
         owner.setVanityServiceId(service.getId());
         userRepository.save(owner);
 
-        service.setSubdomain(fqdn);
+        service.setSubdomain(toFqdn(slug));
         if (service.getContainerName() == null) {
             service.setContainerName("cb-" + service.getId());
         }
         ServiceEntity saved = serviceRepository.save(service);
-        orchestrator.ensureProxyHost(saved);
+        changed.add(saved.getId());
+        routing.routeAllAfterCommit(changed);
         return saved;
     }
 
     @Transactional
     public ServiceEntity release(UserEntity actor, String serviceId) {
-        ServiceEntity service = requireRoutableService(serviceId, actor);
-        UserEntity owner = ownerOf(service);
+        AccessGuard.requireCanManage(actor);
+        requireRoutableService(serviceId, actor);
+        ServiceEntity service = access.lockedService(serviceId);
+        UserEntity owner = access.ownerOf(service.getProject());
 
         if (owner.getVanityServiceId() == null || !owner.getVanityServiceId().equals(serviceId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This service does not hold your vanity subdomain");
@@ -239,9 +210,9 @@ public class VanitySubdomainService {
         owner.setVanityServiceId(null);
         userRepository.save(owner);
 
-        service.setSubdomain(orchestrator.allocateOpaqueFqdn(service.getId()));
+        service.setSubdomain(domains.allocate(service.getId()));
         ServiceEntity saved = serviceRepository.save(service);
-        orchestrator.ensureProxyHost(saved);
+        routing.routeAfterCommit(saved.getId());
         return saved;
     }
 
@@ -261,38 +232,11 @@ public class VanitySubdomainService {
     }
 
     private ServiceEntity requireRoutableService(String serviceId, UserEntity actor) {
-        ServiceEntity service = serviceRepository.findById(serviceId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Service not found"));
-        String ownerId = service.getProject().getOwnerId();
-        boolean admin = actor.getRole() == UserRole.ADMIN;
-        if (!admin && (ownerId == null || !ownerId.equals(actor.getId()))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed");
-        }
+        ServiceEntity service = access.service(serviceId, actor);
         if (service.getSourceType() == ServiceSourceType.DATABASE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Databases are not publicly routed");
         }
         return service;
-    }
-
-    private UserEntity ownerOf(ServiceEntity service) {
-        String ownerId = service.getProject().getOwnerId();
-        if (ownerId == null || ownerId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Project has no owner");
-        }
-        return userRepository.findById(ownerId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Project owner not found"));
-    }
-
-    private boolean hostnameTaken(String fqdn, String excludeServiceId) {
-        boolean asSub = serviceRepository.findBySubdomainIgnoreCase(fqdn)
-                .filter(s -> excludeServiceId == null || !s.getId().equals(excludeServiceId))
-                .isPresent();
-        if (asSub) {
-            return true;
-        }
-        return serviceRepository.findByCustomDomainIgnoreCase(fqdn)
-                .filter(s -> excludeServiceId == null || !s.getId().equals(excludeServiceId))
-                .isPresent();
     }
 
     static String normalizeSlug(String raw) {
@@ -310,7 +254,7 @@ public class VanitySubdomainService {
     }
 
     /** @return error message or null if valid */
-    String validateSlugOrNull(String slug) {
+    static String validateSlugOrNull(String slug) {
         if (slug == null || slug.isBlank()) {
             return "Enter a subdomain slug (3–30 characters)";
         }
