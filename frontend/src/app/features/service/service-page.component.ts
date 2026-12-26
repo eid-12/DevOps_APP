@@ -9,6 +9,7 @@ import { SettingsForm } from './data/settings-form';
 import { TerminalSession } from './data/terminal-session';
 import { VariablesDraft } from './data/variables-draft';
 import { ServiceHeaderComponent } from './service-header.component';
+import { BackupsTabComponent } from './tabs/backups/backups-tab.component';
 import { DeploymentsTabComponent } from './tabs/deployments/deployments-tab.component';
 import { LogsTabComponent } from './tabs/logs-tab.component';
 import { MetricsTabComponent } from './tabs/metrics-tab.component';
@@ -24,6 +25,7 @@ import { VariablesTabComponent } from './tabs/variables-tab.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ServiceStore, SettingsForm, TerminalSession, VariablesDraft],
   imports: [
+    BackupsTabComponent,
     DeploymentsTabComponent,
     LogsTabComponent,
     MetricsTabComponent,
@@ -67,6 +69,7 @@ import { VariablesTabComponent } from './tabs/variables-tab.component';
             @case ('logs') { <app-logs-tab /> }
             @case ('terminal') { <app-terminal-tab /> }
             @case ('variables') { <app-variables-tab /> }
+            @case ('backups') { <app-backups-tab /> }
             @case ('network') { <app-network-tab /> }
             @case ('settings') { <app-settings-tab /> }
           }

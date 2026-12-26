@@ -34,6 +34,8 @@ JSON. JWT in `Authorization: Bearer`. Validation errors come back as messages th
 | Deploy | deploy, stop, rollback, logs, metrics, exec |
 | Network | subdomain, vanity, custom domain, checks |
 | Env | service env + project shared variables |
+| Backups | `/api/projects/services/{id}/backups` GET, POST (202); `/{backupId}/restore` POST (202); `/{backupId}/file` GET; `/{backupId}` DELETE |
+| Previews | `/api/projects/services/{id}/previews` POST {branch}; on the preview: `/api/projects/services/{id}/publish` POST (202, answers the deployment of the original service) |
 
 Exact service sub-routes live in `ProjectController`. If a method 404s, the SPA is calling a path I removed — fix the Angular service, not NPM.
 

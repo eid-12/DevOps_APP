@@ -21,6 +21,7 @@ import { ProjectStore, isDeploying } from './project.store';
           <app-source-mark [type]="service().sourceType" />
           <a class="service-name" [routerLink]="link()" (click)="$event.stopPropagation()">{{ service().name }}</a>
           <app-service-state [service]="service()" />
+          @if (service().previewOf) { <span class="pill pill-indigo">Preview</span> }
         </div>
         <div class="service-facts">
           @if (host(); as host) {

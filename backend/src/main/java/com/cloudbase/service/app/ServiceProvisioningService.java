@@ -22,6 +22,8 @@ import com.cloudbase.service.support.IdempotencyService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -77,7 +79,15 @@ public class ServiceProvisioningService {
     /** Repeating a request with the same key continues its creation, also one that failed at the GitHub step. */
     public ServiceEntity create(String projectId, UserEntity user, CreateServiceRequest request, String idempotencyKey) {
         AccessGuard.requireCanManage(user);
-        String serviceId = transactions.execute(tx -> record(projectId, user, request, idempotencyKey));
+        String serviceId = transactions.execute(tx -> record(projectId, user, request, idempotencyKey, null));
+        finishSetup(serviceId, user.getEmail(), true);
+        return access.service(serviceId, user);
+    }
+
+    /** A service that tries another branch of {@code original}. Its first deploy comes with the build GitHub starts. */
+    ServiceEntity createPreview(ServiceEntity original, UserEntity user, CreateServiceRequest request, String idempotencyKey) {
+        String serviceId = transactions.execute(tx ->
+                record(original.getProject().getId(), user, request, idempotencyKey, original.getId()));
         finishSetup(serviceId, user.getEmail(), true);
         return access.service(serviceId, user);
     }
@@ -95,7 +105,8 @@ public class ServiceProvisioningService {
         }
     }
 
-    private String record(String projectId, UserEntity user, CreateServiceRequest request, String idempotencyKey) {
+    private String record(String projectId, UserEntity user, CreateServiceRequest request, String idempotencyKey,
+                          String previewOf) {
         ProjectEntity project = access.project(projectId, user);
         access.lockOwner(project.getOwnerId());
         String input = projectId + "/" + request;
@@ -103,6 +114,9 @@ public class ServiceProvisioningService {
                 project.getOwnerId(), idempotencyKey, RESOURCE, input, services::findById);
         if (replay.isPresent()) {
             return replay.get().getId();
+        }
+        if (previewOf != null) {
+            requireRoomForPreview(previewOf, request.name());
         }
         ServiceSourceType type = request.sourceType();
         ResourceQuota limits = request.quota() == null ? ResourceQuota.defaultQuota() : request.quota();
@@ -115,6 +129,7 @@ public class ServiceProvisioningService {
                 .id("svc-" + UUID.randomUUID().toString().substring(0, 8))
                 .project(project)
                 .name(request.name())
+                .previewOf(previewOf)
                 .sourceType(type)
                 .sourceDetails(SourceDetails.forCreate(type, request.name(), request.sourceDetails()))
                 .status(ServiceStatus.PENDING)
@@ -143,6 +158,17 @@ public class ServiceProvisioningService {
         services.save(service);
         idempotency.remember(project.getOwnerId(), idempotencyKey, RESOURCE, input, service.getId());
         return service.getId();
+    }
+
+    /** Runs with the owner lock held, so two requests at once cannot both take the last place. */
+    private void requireRoomForPreview(String serviceId, String name) {
+        if (services.existsByPreviewOfAndName(serviceId, name)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "There is already a preview of this branch.");
+        }
+        if (services.countByPreviewOf(serviceId) >= PreviewService.MAX_PER_SERVICE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A service can have " + PreviewService.MAX_PER_SERVICE
+                    + " previews at a time. Delete one first.");
+        }
     }
 
     /** Runs the remaining steps. Each holds the owner lock, so concurrent retries and recovery take turns. */
@@ -193,6 +219,13 @@ public class ServiceProvisioningService {
         ServiceEntity service = access.lockedService(serviceId);
         if (PENDING_DEPLOY.equals(service.getSetupState())) {
             service.setSetupState(DONE);
+            if (service.getPreviewOf() != null) {
+                // There is no image of this branch yet; the build that was just started brings the first deploy.
+                if (!CiBootstrapService.isReady(service)) {
+                    service.setStatus(ServiceStatus.FAILED);
+                }
+                return;
+            }
             launcher.launch(service, new DeploymentRecorder.Origin(actor, null, null, null));
         }
     }

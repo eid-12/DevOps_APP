@@ -101,7 +101,8 @@ final class BuildFiles {
      * Workflow committed to the tenant repository. It publishes to that repository's own GHCR package
      * using the job's GITHUB_TOKEN (scoped to this repository, expires with the job). It references no
      * other secret, so nothing of CloudBase's is ever stored in or readable from the tenant repository.
-     * Actions are pinned to commit SHAs.
+     * Actions are pinned to commit SHAs. Only the default branch moves {@code latest}: a branch that is being tried
+     * must not become what an ordinary deploy fetches.
      */
     static String workflow(String imageName) {
         return """
@@ -150,7 +151,7 @@ final class BuildFiles {
                           provenance: false
                           tags: |
                             ${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.tag }}
-                            ${{ env.IMAGE_NAME }}:latest
+                            ${{ github.ref_name == github.event.repository.default_branch && format('{0}:latest', env.IMAGE_NAME) || '' }}
                 """.formatted(imageName);
     }
 }

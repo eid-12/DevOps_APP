@@ -7,6 +7,7 @@ import com.cloudbase.portainer.DockerImage;
 import com.cloudbase.portainer.ImageClient;
 import com.cloudbase.portainer.PortainerStack;
 import com.cloudbase.portainer.StackClient;
+import com.cloudbase.portainer.TaskRunner;
 import com.cloudbase.portainer.VolumeClient;
 import com.cloudbase.repository.DeploymentRepository;
 import com.cloudbase.repository.ServiceRepository;
@@ -52,6 +53,7 @@ public class DockerJanitor {
     static final Duration FULL_PASS_EVERY = Duration.ofHours(6);
     static final Duration ORPHAN_MIN_AGE = Duration.ofMinutes(30);
     static final Duration HELPER_MIN_AGE = Duration.ofMinutes(10);
+    static final Duration DOWNLOAD_MAX_AGE = Duration.ofHours(6);
     private static final Duration CALL = Duration.ofSeconds(30);
     private static final Duration SLOW_CALL = Duration.ofSeconds(60);
     private static final Duration PRUNE = Duration.ofMinutes(2);
@@ -148,8 +150,12 @@ public class DockerJanitor {
         if (STAND_IN.equals(container.labels().get("cloudbase.role"))) {
             return olderThan(container.created(), ORPHAN_MIN_AGE); // no deploy lasts that long
         }
+        String role = container.labels().get("cloudbase.role");
+        if (TaskRunner.FILE_ROLE.equals(role)) {
+            return olderThan(container.created(), DOWNLOAD_MAX_AGE);
+        }
         boolean helper = "volume-wipe".equals(container.labels().get("cloudbase.temp"))
-                || "isolation-probe".equals(container.labels().get("cloudbase.role"));
+                || "isolation-probe".equals(role) || TaskRunner.ROLE.equals(role);
         return helper && !container.isRunning() && olderThan(container.created(), HELPER_MIN_AGE);
     }
 

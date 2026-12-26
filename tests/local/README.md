@@ -27,7 +27,8 @@ python tests/local/lab.py stop            # removes only this lab's labelled con
 - Lab state lives in `%TEMP%/cloudbase-isolated-lab/` (state, API results, browser screenshots).
 - `service_vars_verify.py` (fresh lab, after `verify_api.py`): database connection details match the container, a renamed database keeps its address, `${{…}}` references and project shared variables reach the container (checked in the env the simulated Portainer receives), and a deleted shared variable is gone after the next deploy.
 - `journey_ui.mjs` (fresh lab with `--nginx --email`): one new customer through the pages only, from sign-up and the email code to approval, a live deploy, a change, and deleting everything.
-- `live_updates.mjs`, `security_round.mjs`: a fresh lab each.
+- `live_updates.mjs`, `security_round.mjs`, `data_and_previews.py`, `backups_previews_ui.mjs`: a fresh lab each.
+- `live_update.py`, `backup_restore.py`: on the real local engine like `real_stack.py`, one at a time. The first updates an app under constant requests; the second saves, damages and restores every kind of data (`--only MYSQL` for one).
 - `--email` takes a folder with `labmail` compiled against the classes and libraries inside the JAR (`BOOT-INF`).
 - Labs keep their state in the temp folder, so several can run side by side with a different `TEMP`/`TMP`/`TMPDIR` each.
 - `deploy_verify.py`, `setup_faults.py` (needs `--email`), `actions_ui.mjs`, `settings_ui.mjs`, `walk_ui.mjs`: real application on simulated Portainer, GitHub and registry. Not production evidence, and rollback checks use JARs, not published images.

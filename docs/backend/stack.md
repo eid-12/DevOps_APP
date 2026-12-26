@@ -140,6 +140,8 @@ CloudBase writes no GitHub Actions secrets. Tenant builds publish to the reposit
 | `StaleDeploymentCleanup` | 120s | Fail QUEUED/BUILDING/DEPLOYING older than 20 minutes |
 | `BootstrapAdminRunner` | once at boot | First ADMIN from env, if none exists |
 | `ProductionSecretsValidator` | once at boot | Refuse default JWT / DB / empty webhook secret on `prod` |
+| `BackupService` | 10 min | Daily backup of every running service that keeps data |
+| `PreviewService` | 1 h | Remove previews not deployed for 7 days |
 | `OpaqueDomainMigrator` | once at boot | DATABASE services stay private; refresh NPM hosts |
 
 ## Code layout (`backend/src/main/java/com/cloudbase`)
@@ -154,6 +156,7 @@ CloudBase writes no GitHub Actions secrets. Tenant builds publish to the reposit
 | `service.project` | Projects and their shared variables |
 | `service.app` | One service: create, change, runtime actions, database connection |
 | `service.deploy` | `DeploymentService` accepts a deploy, `DeploymentLauncher` queues it, `DeploymentPipeline` runs it, `DeploymentRecorder` stores each step; also webhooks, teardown and recovery after a restart |
+| `service.backup` | Backups of databases and volumes, see [backups.md](backups.md) |
 | `service.domain` | Platform addresses, vanity names, custom domains, routing |
 | `service.support` | Shared by the above: `AccessGuard` (ownership and deploy gate), idempotency, after-commit work |
 | `http` | Time limits for every outgoing call |

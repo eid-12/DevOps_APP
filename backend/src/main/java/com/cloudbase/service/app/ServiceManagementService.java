@@ -32,6 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * Everything an owner does with an existing service except deploying it. Calls to Docker and GitHub happen between
@@ -259,9 +260,19 @@ public class ServiceManagementService {
         AccessGuard.requireCanManage(user);
         requireNotDeploying(access.service(serviceId, user));
         log.info("Deleting service {}, requested by {}", serviceId, user.getId());
+        remove(serviceId, () -> access.service(serviceId, user));
+    }
+
+    /** For the clean-up job, which has already seen that nothing is being deployed. */
+    void removeForgottenPreview(String serviceId) {
+        remove(serviceId, () -> services.findByIdWithProject(serviceId).filter(s -> s.getPreviewOf() != null)
+                .orElseThrow(() -> new IllegalStateException("no longer a preview")));
+    }
+
+    private void remove(String serviceId, Supplier<ServiceEntity> read) {
         locks.runExclusively(List.of(serviceId), () -> {
             recorder.cancelInFlight(serviceId, "Cancelled by delete");
-            teardown.removeService(access.service(serviceId, user));
+            teardown.removeService(read.get());
             transactions.executeWithoutResult(tx -> {
                 ServiceEntity service = access.lockedService(serviceId);
                 vanity.clearIfServiceDeleted(serviceId, service.getProject().getOwnerId());

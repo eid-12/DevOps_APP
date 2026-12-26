@@ -16,6 +16,21 @@ import java.util.Optional;
 public interface ServiceRepository extends JpaRepository<ServiceEntity, String> {
     List<ServiceEntity> findByProject_Id(String projectId);
 
+    long countByPreviewOf(String serviceId);
+
+    boolean existsByPreviewOfAndName(String serviceId, String name);
+
+    /** Previews that are neither new nor were deployed since the given time, and have no deploy running. */
+    @Query("""
+            select s.id from ServiceEntity s
+            where s.previewOf is not null
+              and s.createdAt < :since
+              and not exists (
+                select d.id from DeploymentEntity d
+                where d.serviceId = s.id and (d.startedAt >= :since or d.finishedAt is null))
+            """)
+    List<String> findPreviewsUnusedSince(@Param("since") Instant since);
+
     List<ServiceEntity> findBySourceType(ServiceSourceType sourceType);
 
     List<ServiceEntity> findByStatus(ServiceStatus status);

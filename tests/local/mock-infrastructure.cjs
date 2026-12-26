@@ -17,6 +17,12 @@ const stopped = new Set(); // stack containers stopped through the API
 // Volume wipes (cb-wipe-*) and isolation probes (cb-probe-*) exit at once; for probes their output says EXPOSED while /tmp/guard-off exists.
 const probeOutput = () => (fs.existsSync('/tmp/guard-off') ? 'EXPOSED' : 'BLOCKED') + String.fromCharCode(10) + 'CONTROL_OK' + String.fromCharCode(10);
 const frame = s => { const b = Buffer.from(s); const h = Buffer.alloc(8); h[0] = 1; h.writeUInt32BE(b.length, 4); return Buffer.concat([h, b]); }; // "owner/repo" -> { files: {path: base64}, hooks: [bodies] }
+const BACKUP = Buffer.from('synthetic backup of a lab service');
+const tarOf = content => {
+  const header = Buffer.alloc(512);
+  header.write('backup', 0); header.write(content.length.toString(8).padStart(11, '0'), 124); header.write('0', 156);
+  return Buffer.concat([header, content, Buffer.alloc(1536 - content.length)]);
+};
 const networkBody = name => ({ Name: name, IPAM: { Config: [{ Subnet: subnets.get(name) }] },
   Containers: Object.fromEntries([...networks.get(name)].map((m, i) => ['c' + i, { Name: m }])) });
 const addNetwork = name => { networks.set(name, new Set()); if (!subnets.has(name)) subnets.set(name, `10.200.${networks.size}.0/24`); };
@@ -41,6 +47,13 @@ http.createServer((req, res) => {
       else body = { full_name: `${owner}/${repo}`, permissions: { admin: owner === 'local-qa', push: owner === 'local-qa' || owner === 'shared-team', pull: true } };
       return send();
     }
+    // Branches: "missing" does not exist, any other does. Starting a workflow is recorded like an operation.
+    const branch = path.match(/^\/github\/repos\/[^/]+\/[^/]+\/branches\/(.+)$/);
+    if (branch) {
+      if (branch[1] === 'missing') { code = 404; body = { message: 'Branch not found' }; } else body = { name: decodeURIComponent(branch[1]) };
+      return send();
+    }
+    if (/^\/github\/.*\/dispatches$/.test(path)) { ops.push({ op: 'dispatch', path, ref: json().ref }); code = 204; return send(); }
     // With /tmp/github-writable, repository contents and hooks behave like GitHub (stored, listed); otherwise 404,
     // so CI provisioning fails as it always did in the lab. Hooks are appended as sent: duplicates stay visible.
     const ghx = path.match(/^\/github\/repos\/([^/]+)\/([^/]+)\/(contents\/.+|hooks)$/);
@@ -97,7 +110,7 @@ http.createServer((req, res) => {
       body = { Id: name };
     } else if (req.method === 'POST' && /\/containers\/[^/]+\/start$/.test(path)) {
       const name = path.split('/').at(-2);
-      if (created.has(name)) { created.get(name).running = !/^cb-(probe|wipe)-/.test(name); ops.push({ op: 'start', name }); }
+      if (created.has(name)) { created.get(name).running = !/^cb-(probe|wipe|task)-/.test(name); ops.push({ op: 'start', name }); }
       stopped.delete(name);
       code = 204;
     } else if (req.method === 'POST' && /\/containers\/[^/]+\/stop$/.test(path)) {
@@ -108,6 +121,13 @@ http.createServer((req, res) => {
     } else if (req.method === 'GET' && /\/containers\/cb-probe-[^/]+\/logs$/.test(path)) {
       res.writeHead(200, { 'content-type': 'application/vnd.docker.raw-stream' });
       return res.end(frame(probeOutput()));
+    } else if (req.method === 'GET' && /\/containers\/cb-task-[^/]+\/logs$/.test(path)) {
+      // A finished backup prints the size of its file.
+      res.writeHead(200, { 'content-type': 'application/vnd.docker.raw-stream' });
+      return res.end(frame(BACKUP.length + String.fromCharCode(10)));
+    } else if (req.method === 'GET' && path.endsWith('/archive')) {
+      res.writeHead(200, { 'content-type': 'application/x-tar' });
+      return res.end(tarOf(BACKUP));
     } else if (req.method === 'POST' && /\/containers\/[^/]+\/exec$/.test(path)) {
       const container = path.split('/').at(-2);
       ops.push({ op: 'exec', container, cmd: json().Cmd });

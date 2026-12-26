@@ -86,6 +86,7 @@ public class InfrastructureTeardown {
         step(deployed, id, "remove the containers", () -> removeContainers(service));
         bestEffort(id, "wipe the data", () ->
                 volumes.wipeFolder(compose.resolveVolumeHostPath(service.getProject().getOwnerId(), service)).block(STEP));
+        bestEffort(id, "wipe the backups", () -> volumes.wipeFolder(compose.resolveBackupHostPath(service)).block(STEP));
         for (String volume : leftovers.volumes()) {
             bestEffort(id, "remove a volume", () -> volumes.removeIfUnused(volume).block(SHORT_STEP));
         }

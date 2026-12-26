@@ -33,6 +33,21 @@ No GitHub workflow. I take the image reference they typed, generate compose, Por
 
 Separate container, credentials generated, connection string shown in the UI. Type and port stay locked after create.
 
+## Updating without a pause (`StandIn`)
+
+An app that answers now is never stopped before its new version answers:
+
+1. The new version starts beside the old one as `<container>-next`, with the same limits and network.
+2. The edge asks it for its front page from inside the project network, up to 3 minutes. Any status below 500 counts.
+3. It answers: the edge sends visitors to it, the service's own container is replaced, visitors go back to that one, and the temporary container is removed.
+4. It does not answer: it is removed, the deploy fails, and the old version was never touched. The service stays `RUNNING`.
+
+Replaced the plain way, with a short pause: databases, services with a volume (two versions must not write the same files), first deploys, and apps that do not answer HTTP. Watchtower's own updates of Docker-image services also pause briefly. The app runs twice for a moment, so it briefly uses twice its memory. `tests/local/live_update.py` proves this on a real engine under constant requests.
+
+## Branch previews (`PreviewService`)
+
+A preview is a second GitHub service in the same project with `preview_of` set: another branch, its own address, a copy of the variables (so also the same database), no volume. It deploys when the workflow run of that branch succeeds, never from `latest`; only the default branch moves that tag. Publishing deploys the preview's image tag to the original service. At most 3 per service, counted in the plan, removed 7 days after their last deploy.
+
 ## After it is live
 
 Logs in the service page mix the deploy trail with Portainer container logs. Metrics come from Portainer stats through the API; the UI polls them. Rollback is “run this previous image again”, not git revert on their laptop.

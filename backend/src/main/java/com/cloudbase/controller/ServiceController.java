@@ -1,11 +1,14 @@
 package com.cloudbase.controller;
 
+import com.cloudbase.dto.ProjectDtos.CreatePreviewRequest;
 import com.cloudbase.dto.ProjectDtos.CreateServiceRequest;
 import com.cloudbase.dto.ProjectDtos.UpdateEnvVarsRequest;
 import com.cloudbase.dto.ProjectDtos.UpdateServiceRequest;
+import com.cloudbase.dto.DeploymentResponse;
 import com.cloudbase.dto.ServiceResponse;
 import com.cloudbase.entity.UserEntity;
 import com.cloudbase.security.DeployRateLimiter;
+import com.cloudbase.service.app.PreviewService;
 import com.cloudbase.service.app.ServiceManagementService;
 import com.cloudbase.service.app.ServiceProvisioningService;
 import jakarta.validation.Valid;
@@ -29,12 +32,14 @@ public class ServiceController {
 
     private final ServiceProvisioningService provisioning;
     private final ServiceManagementService services;
+    private final PreviewService previews;
     private final DeployRateLimiter rateLimiter;
 
     public ServiceController(ServiceProvisioningService provisioning, ServiceManagementService services,
-                             DeployRateLimiter rateLimiter) {
+                             PreviewService previews, DeployRateLimiter rateLimiter) {
         this.provisioning = provisioning;
         this.services = services;
+        this.previews = previews;
         this.rateLimiter = rateLimiter;
     }
 
@@ -77,6 +82,23 @@ public class ServiceController {
     public ServiceResponse restart(@AuthenticationPrincipal UserEntity user, @PathVariable String serviceId) {
         rateLimiter.acquire(user.getId());
         return ServiceResponse.from(services.restart(serviceId, user));
+    }
+
+    @PostMapping("/services/{serviceId}/previews")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ServiceResponse createPreview(@AuthenticationPrincipal UserEntity user,
+                                         @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                         @PathVariable String serviceId, @Valid @RequestBody CreatePreviewRequest request) {
+        rateLimiter.acquire(user.getId());
+        return ServiceResponse.from(previews.create(serviceId, user, request.branch(), idempotencyKey));
+    }
+
+    /** Called on the preview; answers the deployment it started on the service the preview belongs to. */
+    @PostMapping("/services/{serviceId}/publish")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public DeploymentResponse publishPreview(@AuthenticationPrincipal UserEntity user, @PathVariable String serviceId) {
+        rateLimiter.acquire(user.getId());
+        return DeploymentResponse.from(previews.publish(serviceId, user));
     }
 
     @DeleteMapping("/services/{serviceId}")

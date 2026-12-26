@@ -39,6 +39,7 @@ export interface ApiService {
   volumeMountPath?: string;
   volumeSizeGb?: number;
   latestDeploymentId?: string;
+  previewOf?: string | null;
   createdAt: string;
 }
 

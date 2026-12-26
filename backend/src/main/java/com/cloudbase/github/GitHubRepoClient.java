@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -118,6 +119,70 @@ public class GitHubRepoClient {
         } catch (WebClientResponseException e) {
             throw GitHubOAuthException.badGateway("github_repo_error",
                     "Could not check access to " + owner + "/" + repo + " (HTTP " + e.getStatusCode().value() + ")");
+        }
+    }
+
+    public boolean branchExists(String accessToken, String owner, String repo, String branch) {
+        try {
+            webClient.get()
+                    .uri(apiBase + "/repos/{owner}/{repo}/branches/{branch}", owner, repo, branch)
+                    .headers(h -> auth(h, accessToken))
+                    .retrieve()
+                    .toBodilessEntity()
+                    .block();
+            return true;
+        } catch (WebClientResponseException.NotFound e) {
+            return false;
+        } catch (WebClientResponseException e) {
+            throw GitHubOAuthException.badGateway("github_repo_error",
+                    "Could not look up the branch (HTTP " + e.getStatusCode().value() + ")");
+        }
+    }
+
+    /** A text file as it is on one branch; empty when it is not there. Other failures propagate. */
+    public Optional<String> readFile(String accessToken, String owner, String repo, String path, String branch) {
+        return fileOn(accessToken, owner, repo, path, branch).map(file -> new String(
+                Base64.getMimeDecoder().decode(String.valueOf(file.get("content"))), StandardCharsets.UTF_8));
+    }
+
+    /** Creates the file on one branch, or replaces the one that is there. */
+    public void writeFile(String accessToken, String owner, String repo, String path, String content, String message,
+                          String branch) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("message", message);
+        body.put("content", Base64.getEncoder().encodeToString(content.getBytes(StandardCharsets.UTF_8)));
+        body.put("branch", branch);
+        fileOn(accessToken, owner, repo, path, branch).ifPresent(file -> body.put("sha", file.get("sha")));
+        try {
+            webClient.put()
+                    .uri(contentsUri(owner, repo, path))
+                    .headers(h -> auth(h, accessToken))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(body)
+                    .retrieve()
+                    .toBodilessEntity()
+                    .block();
+        } catch (WebClientResponseException e) {
+            throw GitHubOAuthException.badGateway("github_contents_write_error",
+                    "Failed to write " + path + " (HTTP " + e.getStatusCode().value() + ")");
+        }
+    }
+
+    private Optional<Map<String, Object>> fileOn(String accessToken, String owner, String repo, String path, String branch) {
+        URI uri = UriComponentsBuilder.fromUri(contentsUri(owner, repo, path))
+                .queryParam("ref", "{branch}").encode().buildAndExpand(branch).toUri();
+        try {
+            return Optional.ofNullable(webClient.get()
+                    .uri(uri)
+                    .headers(h -> auth(h, accessToken))
+                    .retrieve()
+                    .bodyToMono(MAP)
+                    .block());
+        } catch (WebClientResponseException.NotFound e) {
+            return Optional.empty();
+        } catch (WebClientResponseException e) {
+            throw GitHubOAuthException.badGateway("github_contents_error",
+                    "Failed to read " + path + " (HTTP " + e.getStatusCode().value() + ")");
         }
     }
 

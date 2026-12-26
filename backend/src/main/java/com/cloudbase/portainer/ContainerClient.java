@@ -1,14 +1,18 @@
 package com.cloudbase.portainer;
 
+import com.cloudbase.http.HttpTimeouts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriBuilder;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
+import java.io.InputStream;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
@@ -27,6 +31,7 @@ public class ContainerClient {
     private static final Pattern SAFE_NAME = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$");
     private static final int MAX_LOG_LINES = 2000;
     /** States a container passes through on its way to running. */
+    private static final int ARCHIVE_BUFFERS = 8;
     private static final Set<String> NOT_YET = Set.of("created", "starting", "restarting");
 
     private final PortainerConnection portainer;
@@ -84,6 +89,17 @@ public class ContainerClient {
         return portainer.http().get()
                 .uri("/api/endpoints/{eid}/docker/containers/{cid}/json", portainer.endpointId(), nameOrId)
                 .exchangeToMono(response -> PortainerConnection.found("container", response, ContainerDetails.class));
+    }
+
+    /** A file inside the container, wrapped in a tar archive. Read as it arrives, never held in memory. */
+    InputStream archive(String nameOrId, String path) {
+        return DataBufferUtils.subscriberInputStream(portainer.http().get()
+                .uri(uri -> uri.path("/api/endpoints/{eid}/docker/containers/{cid}/archive")
+                        .queryParam("path", "{path}")
+                        .build(portainer.endpointId(), nameOrId, path))
+                .httpRequest(HttpTimeouts.slow())
+                .retrieve()
+                .bodyToFlux(DataBuffer.class), ARCHIVE_BUFFERS);
     }
 
     /** Its last lines, each behind the time Docker received it. */
@@ -151,6 +167,11 @@ public class ContainerClient {
      * probes run often and must not wait for the registry.
      */
     public Mono<Void> createAndStart(String name, String image, String tag, Map<String, Object> body) {
+        return create(name, image, tag, body).then(Mono.defer(() -> start(name)));
+    }
+
+    /** {@link #createAndStart} without the start. */
+    Mono<Void> create(String name, String image, String tag, Map<String, Object> body) {
         Mono<Integer> create = Mono.defer(() -> portainer.http().post()
                 .uri(uri -> uri.path("/api/endpoints/{eid}/docker/containers/create")
                         .queryParam("name", name)
@@ -160,8 +181,7 @@ public class ContainerClient {
                 .exchangeToMono(response -> response.releaseBody().thenReturn(response.statusCode().value())));
         return create.flatMap(status -> status == 404 ? images.pull(image, tag).then(create) : Mono.just(status))
                 .flatMap(status -> status >= 200 && status < 300 ? Mono.<Void>empty()
-                        : Mono.error(new IllegalStateException("Container create " + name + " HTTP " + status)))
-                .then(Mono.defer(() -> start(name)));
+                        : Mono.error(new IllegalStateException("Container create " + name + " HTTP " + status)));
     }
 
     /**

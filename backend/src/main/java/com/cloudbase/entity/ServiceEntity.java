@@ -65,6 +65,10 @@ public class ServiceEntity {
     @Column(nullable = false)
     private ServiceStatus status;
 
+    /** The service whose other branch this one tries, or null for an ordinary service. */
+    @Column(name = "preview_of", length = 36)
+    private String previewOf;
+
     private String subdomain;
 
     /** Optional user-owned hostname (e.g. app.example.com). Platform *.baseDomain stays opaque. */

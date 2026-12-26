@@ -51,6 +51,8 @@ public class EdgeRouter {
     private final String edgeNetwork;
     private final String proxyContainer;
 
+    private final SharedAttempt<Void> preparation = new SharedAttempt<>(this::prepareEdge);
+
     public EdgeRouter(
             ContainerClient containers,
             NetworkClient networks,
@@ -85,8 +87,14 @@ public class EdgeRouter {
                 .defaultIfEmpty(false);
     }
 
-    /** Edge network with the proxy on it, and a running edge whose access rule matches that network. */
+    /**
+     * Edge network with the proxy on it, and a running edge whose access rule matches that network.
+     */
     public Mono<Void> ensureEdge() {
+        return preparation.join();
+    }
+
+    private Mono<Void> prepareEdge() {
         return networks.ensure(edgeNetwork, Map.of("cloudbase.role", "edge"))
                 .flatMap(network -> {
                     String subnet = network.subnet();

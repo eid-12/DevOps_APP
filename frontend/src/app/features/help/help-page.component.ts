@@ -22,7 +22,13 @@ const TOPICS: ReadonlyArray<{ title: string; text: string; link: string; action:
   },
   {
     title: 'Deploy a service',
-    text: 'Open the service and press Deploy. The Deployments tab shows each step; Logs shows what your app prints, and Terminal opens once it is running.',
+    text: 'Open the service and press Deploy. The Deployments tab shows each step; Logs shows what your app prints, and Terminal opens once it is running. An update takes over only when it answers, so your visitors do not notice it.',
+    link: '/dashboard',
+    action: 'Open projects'
+  },
+  {
+    title: 'Preview a branch',
+    text: 'On the Overview of a GitHub service, make a preview of another branch. It runs at its own address; Publish puts exactly that version on your live service.',
     link: '/dashboard',
     action: 'Open projects'
   },
@@ -35,6 +41,12 @@ const TOPICS: ReadonlyArray<{ title: string; text: string; link: string; action:
   {
     title: 'Databases',
     text: 'Add a Database service, then copy the private connection URL from the service Overview (no public URL).',
+    link: '/dashboard',
+    action: 'Open projects'
+  },
+  {
+    title: 'Backups',
+    text: 'Databases and apps with a volume are backed up every day. The Backups tab of the service makes one now, restores one, or downloads it.',
     link: '/dashboard',
     action: 'Open projects'
   },

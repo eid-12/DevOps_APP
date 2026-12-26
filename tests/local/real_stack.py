@@ -28,6 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RUN = 'realstack-' + uuid.uuid4().hex[:6]
+VOLUME_ROOT = '/tmp/' + RUN
 LABEL = ['--label', 'cloudbase.realstack=' + RUN]
 PLATFORM = RUN + '-platform'
 PASSWORD = 'Local-Qa-Only!2026'
@@ -186,7 +187,7 @@ def platform(jar):
         'NPM_URL': 'http://nginx-proxy:81', 'NPM_EMAIL': 'admin@example.com', 'NPM_PASSWORD': 'changeme',
         'NPM_CERTIFICATE_ID': '0', 'RESEND_ENABLED': 'false', 'GITHUB_CLIENT_ID': '', 'GITHUB_CLIENT_SECRET': '',
         'CLOUDBASE_BASE_DOMAIN': 'realstack.test', 'CLOUDBASE_PUBLIC_API_URL': 'http://localhost',
-        'CLOUDBASE_WATCHTOWER_ENABLED': 'false', 'CLOUDBASE_VOLUME_ROOT': '/tmp/' + RUN,
+        'CLOUDBASE_WATCHTOWER_ENABLED': 'false', 'CLOUDBASE_VOLUME_ROOT': VOLUME_ROOT,
         'CLOUDBASE_CORS_ALLOWED_ORIGINS': 'http://127.0.0.1', 'CLOUDBASE_ISOLATION_CHECK_MS': '5000',
         'CLOUDBASE_ISOLATION_CHECK_INITIAL_MS': '5000', 'CLOUDBASE_EDGE_RECONCILE_MS': '10000',
         'CLOUDBASE_EDGE_RECONCILE_INITIAL_MS': '10000'}

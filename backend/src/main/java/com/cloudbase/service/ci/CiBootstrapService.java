@@ -90,7 +90,9 @@ public class CiBootstrapService {
             }
             details.put(REPO_ACCESS_VERIFIED, true);
 
-            Setup setup = prepare(token, repo, branch, runtime, startCommand, image);
+            Setup setup = service.getPreviewOf() == null
+                    ? prepare(token, repo, branch, runtime, startCommand, image)
+                    : preparePreview(token, repo, branch, runtime, startCommand, image);
             details.put(READY, true);
             details.put("ciDockerfileCreated", setup.dockerfileCreated());
             details.put("ciWorkflowCreated", setup.workflowCreated());
@@ -121,14 +123,53 @@ public class CiBootstrapService {
         boolean workflow = github.putTextFile(token, repo.owner(), repo.repo(), BuildFiles.WORKFLOW,
                 BuildFiles.workflow(image), "chore(cloudbase): add CloudBase deploy workflow", branch, true);
 
+        return new Setup(dockerfile, workflow, registerWebhook(token, repo));
+    }
+
+    /**
+     * Like {@link #prepare}, but adds a commit to the branch only when something is missing there: people compare
+     * and merge it. A new commit starts a build by itself; without one the build is started here.
+     */
+    private Setup preparePreview(String token, OwnerRepo repo, String branch, String runtime, String startCommand, String image) {
+        String build = BuildFiles.workflow(image);
+        boolean dockerfile = github.readFile(token, repo.owner(), repo.repo(), BuildFiles.DOCKERFILE, branch).isEmpty();
+        boolean workflow = !github.readFile(token, repo.owner(), repo.repo(), BuildFiles.WORKFLOW, branch)
+                .map(build::equals).orElse(false);
+        boolean webhook = registerWebhook(token, repo); // first, so that no result of the build is missed
+        if (dockerfile) {
+            github.writeFile(token, repo.owner(), repo.repo(), BuildFiles.DOCKERFILE, BuildFiles.dockerfile(runtime, startCommand),
+                    "chore(cloudbase): add Dockerfile for CloudBase deploy", branch);
+        }
+        if (workflow) {
+            github.writeFile(token, repo.owner(), repo.repo(), BuildFiles.WORKFLOW, build,
+                    "chore(cloudbase): add CloudBase deploy workflow", branch);
+        } else if (!dockerfile) {
+            github.dispatchWorkflow(token, repo.owner(), repo.repo(),
+                    BuildFiles.WORKFLOW.substring(BuildFiles.WORKFLOW.lastIndexOf('/') + 1), branch);
+        }
+        return new Setup(dockerfile, workflow, webhook);
+    }
+
+    private boolean registerWebhook(String token, OwnerRepo repo) {
         String api = settings.get(PlatformSettingsService.PUBLIC_API_URL);
         if (!StringUtils.hasText(api)) {
-            return new Setup(dockerfile, workflow, false);
+            return false;
         }
         github.ensureWebhook(token, repo.owner(), repo.repo(),
                 StringUtils.trimTrailingCharacter(api.trim(), '/') + "/api/webhooks/github",
                 settings.get(PlatformSettingsService.GITHUB_WEBHOOK_SECRET), List.of("workflow_run"));
-        return new Setup(dockerfile, workflow, true);
+        return true;
+    }
+
+    /** Whether the last build setup of this service worked. */
+    public static boolean isReady(ServiceEntity service) {
+        return service.getSourceDetails() != null && Boolean.TRUE.equals(service.getSourceDetails().get(READY));
+    }
+
+    public boolean branchExists(UserEntity owner, String repositoryUrl, String branch) {
+        assertCanPush(owner, repositoryUrl);
+        OwnerRepo repo = GitHubRepoClient.parseOwnerRepo(repositoryUrl);
+        return github.branchExists(owner.getGithubAccessToken(), repo.owner(), repo.repo(), branch);
     }
 
     /** 403 unless the owner's connected GitHub account may push to the repository (its owner or a collaborator). */

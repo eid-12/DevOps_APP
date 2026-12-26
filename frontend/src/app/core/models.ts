@@ -224,6 +224,8 @@ interface ServiceBase {
   volume?: VolumeMount;
   quota: ResourceQuota;
   latestDeploymentId?: string;
+  /** The service whose other branch this one tries. */
+  previewOf?: string | null;
   createdAt: string;
 }
 
@@ -243,6 +245,20 @@ export interface Deployment {
   stage?: string;
   /** When set, this deploy was created by rolling back to another deployment */
   rollbackOf?: string;
+}
+
+export type BackupKind = 'DAILY' | 'MANUAL' | 'BEFORE_RESTORE';
+export type BackupStatus = 'RUNNING' | 'READY' | 'RESTORING' | 'FAILED';
+
+export interface Backup {
+  id: string;
+  kind: BackupKind;
+  status: BackupStatus;
+  sizeBytes?: number | null;
+  /** Why it failed, or how its last restore went. */
+  message?: string | null;
+  createdAt: string;
+  restoredAt?: string | null;
 }
 
 export type LogLevel = 'info' | 'warn' | 'error' | 'debug';

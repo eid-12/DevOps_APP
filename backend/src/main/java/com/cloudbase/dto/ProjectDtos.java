@@ -47,6 +47,11 @@ public final class ProjectDtos {
     ) {
     }
 
+    public record CreatePreviewRequest(
+            @NotBlank @Size(max = 100) String branch
+    ) {
+    }
+
     public record UpdateEnvVarsRequest(
             @NotNull @Size(max = MAX_ENV_VARS) List<EnvironmentVariable> envVars
     ) {

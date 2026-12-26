@@ -19,6 +19,7 @@ Start with [architecture.md](architecture.md) for the system map, and [operation
 | Email (Resend): verification, reset, rate limits | [backend/email.md](backend/email.md) |
 | GitHub OAuth, CI bootstrap, webhooks | [backend/github.md](backend/github.md) |
 | Tenant deploys (GitHub, image, database), networking and domains | [backend/deploy.md](backend/deploy.md) |
+| Backups of customers' data: how, limits, restore | [backend/backups.md](backend/backups.md) |
 
 ## Frontend (`frontend/`)
 

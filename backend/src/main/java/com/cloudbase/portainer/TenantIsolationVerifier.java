@@ -38,6 +38,7 @@ public class TenantIsolationVerifier {
     private final NetworkClient networks;
     private final EdgeRouter edge;
     private final boolean enabled;
+    private final SharedAttempt<String> canary = new SharedAttempt<>(this::ensureCanary);
 
     public TenantIsolationVerifier(
             ContainerClient containers,
@@ -57,7 +58,7 @@ public class TenantIsolationVerifier {
             return new Outcome(Result.PROTECTED, "verification disabled by configuration");
         }
         try {
-            String canaryIp = ensureCanary().block(PROBE_DEADLINE);
+            String canaryIp = canary.join().block(PROBE_DEADLINE);
             if (canaryIp == null || canaryIp.isBlank()) {
                 return new Outcome(Result.UNVERIFIED, "canary has no address");
             }

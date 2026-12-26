@@ -103,6 +103,11 @@ public class ComposeGenerator {
         return resolveVolumePath(userId, projectId, service.getId());
     }
 
+    /** Host folder of a service's backups. Its first part is no user id, so no service's own folder can be there. */
+    public String resolveBackupHostPath(ServiceEntity service) {
+        return volumeRoot() + "/.backups/" + service.getProject().getOwnerId() + "/" + service.getId();
+    }
+
     /** Host folder for all service volumes under a project: {volumeRoot}/{owner}/{projectId} */
     public String resolveProjectVolumeHostPath(String ownerUserId, String projectId) {
         String userId = ownerUserId != null ? ownerUserId : "unknown";
@@ -225,23 +230,33 @@ public class ComposeGenerator {
         String dbName = databaseName(service);
         // Passwords are ${...} references; Portainer's stack env supplies the generated values.
         return switch (dbType) {
-            case POSTGRESQL -> databaseBlock(service, volumePath, "postgres:16-alpine", orderedMap(
+            case POSTGRESQL -> databaseBlock(service, volumePath, databaseImage(dbType), orderedMap(
                     "POSTGRES_DB", dbName,
                     "POSTGRES_USER", "cbuser",
                     "POSTGRES_PASSWORD", "${DB_PASSWORD}"
             ), "/var/lib/postgresql/data", null);
-            case MYSQL -> databaseBlock(service, volumePath, "mysql:8.0", orderedMap(
+            case MYSQL -> databaseBlock(service, volumePath, databaseImage(dbType), orderedMap(
                     "MYSQL_DATABASE", dbName,
                     "MYSQL_USER", "cbuser",
                     "MYSQL_PASSWORD", "${DB_PASSWORD}",
                     "MYSQL_ROOT_PASSWORD", "${DB_ROOT_PASSWORD}"
             ), "/var/lib/mysql", null);
-            case REDIS -> databaseBlock(service, volumePath, "redis:7-alpine", Map.of(),
+            case REDIS -> databaseBlock(service, volumePath, databaseImage(dbType), Map.of(),
                     "/data", "redis-server --requirepass ${REDIS_PASSWORD}");
-            case MONGODB -> databaseBlock(service, volumePath, "mongo:7", orderedMap(
+            case MONGODB -> databaseBlock(service, volumePath, databaseImage(dbType), orderedMap(
                     "MONGO_INITDB_ROOT_USERNAME", "cbuser",
                     "MONGO_INITDB_ROOT_PASSWORD", "${MONGO_PASSWORD}"
             ), "/data/db", null);
+        };
+    }
+
+    /** The image CloudBase runs an engine with; its tools match the server, so backups are made with it too. */
+    public static String databaseImage(DatabaseType type) {
+        return switch (type) {
+            case POSTGRESQL -> "postgres:16-alpine";
+            case MYSQL -> "mysql:8.0";
+            case REDIS -> "redis:7-alpine";
+            case MONGODB -> "mongo:7";
         };
     }
 
@@ -457,6 +472,20 @@ public class ComposeGenerator {
     /** Compose service key / container-friendly slug (hyphens ok). */
     public static String sanitizeName(String name) {
         return name.toLowerCase().replaceAll("[^a-z0-9-]", "-");
+    }
+
+    /** Names a database server uses itself. A schema called "mysql", say, would put the customer's tables among its own. */
+    private static final Set<String> SYSTEM_DATABASES = Set.of("mysql", "sys", "information_schema", "performance_schema",
+            "template0", "template1", "admin", "config", "local");
+
+    public static boolean isSystemDatabase(String name) {
+        return SYSTEM_DATABASES.contains(name);
+    }
+
+    /** The database name of a new service. Existing ones keep theirs: their data is stored under it. */
+    public static String newDatabaseName(String serviceName) {
+        String name = sanitizeDbIdentifier(serviceName);
+        return isSystemDatabase(name) ? name + "_db" : name;
     }
 
     /** MySQL/Postgres DB names cannot contain hyphens. */

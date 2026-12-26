@@ -33,6 +33,15 @@ export function statusAdvice(
         seeAlso: 'deployments'
       };
     case 'PENDING':
+      if (service.previewOf) {
+        return {
+          tone: 'wait',
+          title: 'Waiting for GitHub to build the branch',
+          body: 'The preview starts by itself when the build is done, usually within three minutes.',
+          detail: service.sourceType === 'GITHUB' ? buildMessage(service.sourceDetails) : undefined,
+          seeAlso: 'deployments'
+        };
+      }
       return {
         tone: 'wait',
         title: 'Ready when you are',

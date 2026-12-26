@@ -49,7 +49,7 @@ final class SourceDetails {
         validateImage(details);
         if (type == ServiceSourceType.DATABASE) {
             // Pinned now: apps keep reaching this database by the same host and schema name after any rename.
-            details.put(ComposeGenerator.DB_NAME_KEY, ComposeGenerator.sanitizeDbIdentifier(serviceName));
+            details.put(ComposeGenerator.DB_NAME_KEY, ComposeGenerator.newDatabaseName(serviceName));
             details.put(ComposeGenerator.HOST_NAME_KEY, ComposeGenerator.sanitizeName(serviceName));
         } else {
             sanitizeStartCommand(details);

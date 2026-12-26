@@ -66,6 +66,11 @@ public class DeploymentService {
             ComposeInputValidator.requireImageTag(tag.trim());
         }
         ServiceEntity service = access.lockedService(serviceId);
+        if (service.getPreviewOf() != null && (tag == null || tag.isBlank()) && service.getSourceDetails().get("imageTag") == null) {
+            // Without a tag the newest image of the live branch would run here.
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "GitHub has not built this branch yet. The preview starts by itself when the build is done.");
+        }
         return join(serviceId, d -> Objects.equals(d.getImageTag(), tag) && Objects.equals(d.getCommitSha(), commit)
                 && d.getRollbackOf() == null,
                 () -> launcher.launch(service, new DeploymentRecorder.Origin(user.getEmail(), commit, tag, null)));
@@ -115,6 +120,24 @@ public class DeploymentService {
                 .findFirst()
                 .orElseGet(() -> launcher.launch(service,
                         new DeploymentRecorder.Origin("github-workflow", commitSha, imageTag, null)));
+    }
+
+    /** Deploys the version {@code preview} runs now to another service built from the same repository. */
+    public DeploymentEntity publish(ServiceEntity preview, String targetId, UserEntity user) {
+        DeploymentEntity tried = preview.getLatestDeploymentId() == null ? null
+                : deployments.findById(preview.getLatestDeploymentId()).orElse(null);
+        if (tried == null || tried.getStatus() != DeploymentStatus.SUCCESS || tried.getImageTag() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The preview has no finished deploy yet. Wait until it runs, look at it, then publish.");
+        }
+        ServiceEntity target = access.lockedService(targetId);
+        Map<String, Object> details = new HashMap<>(target.getSourceDetails());
+        details.put("imageTag", ComposeInputValidator.requireImageTag(tried.getImageTag()));
+        target.setSourceDetails(details);
+        services.save(target);
+        return join(targetId, d -> Objects.equals(d.getImageTag(), tried.getImageTag()) && d.getRollbackOf() == null,
+                () -> launcher.launch(target, new DeploymentRecorder.Origin(
+                        user.getEmail(), tried.getCommitSha(), tried.getImageTag(), null)));
     }
 
     private DeploymentEntity join(String serviceId, Predicate<DeploymentEntity> sameRequest,

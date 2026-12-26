@@ -108,6 +108,7 @@ One workload (app or managed DB). This is the row Portainer and NPM hang off.
 | `volume_mount_path`, `volume_size_gb` | Optional data dir. |
 | `quota_memory_mb`, `quota_cpu_milli`, `quota_storage_gb` | Slice of the user pool. |
 | `latest_deployment_id` | Last roll. |
+| `preview_of` | Set on a branch preview: the service it belongs to. `ON DELETE SET NULL`. |
 | `created_at` | |
 
 Indexes: project, subdomain, `source_details->>'repositoryUrl'` (webhook lookup).
@@ -155,6 +156,12 @@ CPU/RAM samples for the service chart. ~30 days in code. `ON DELETE CASCADE` fro
 
 `id`, `service_id`, `recorded_at`, `cpu_percent`, `memory_usage_mb`, `memory_limit_mb`, `memory_percent`.
 
+### `service_backups`
+
+The list of backup files of a service; the files are on the host. `ON DELETE CASCADE` from `services`.
+
+`id` (also the file name), `service_id`, `kind` (`DAILY` / `MANUAL` / `BEFORE_RESTORE`), `status` (`RUNNING` / `READY` / `RESTORING` / `FAILED`), `size_bytes`, `message`, `created_at`, `finished_at`, `restored_at`. See [backups.md](backups.md).
+
 ## Flyway
 
 | Version | What it did |
@@ -177,6 +184,9 @@ CPU/RAM samples for the service chart. ~30 days in code. `ON DELETE CASCADE` fro
 | V16 | `deployments.error_message` |
 | V17 | `deployments.stage` |
 | V18 | Delete seed accounts |
+| V19–V24 | Session version, setup state, quarantine, custom-domain proof, two-step sign-in |
+| V25 | `service_backups` |
+| V26 | `services.preview_of` |
 
 I do not squash these. Production has already applied them in order.
 

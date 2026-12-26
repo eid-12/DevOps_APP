@@ -65,7 +65,7 @@ public final class EnvVars {
         return value == null ? "" : String.valueOf(value);
     }
 
-    private static boolean isSecret(Object stored) {
+    public static boolean isSecret(Object stored) {
         return stored instanceof Map<?, ?> m && Boolean.TRUE.equals(m.get("isSecret"));
     }
 }

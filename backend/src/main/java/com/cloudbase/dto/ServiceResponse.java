@@ -33,7 +33,8 @@ public record ServiceResponse(
         int quotaCpuMilli,
         int quotaStorageGb,
         String latestDeploymentId,
-        Instant createdAt
+        Instant createdAt,
+        String previewOf
 ) {
 
     public static ServiceResponse from(ServiceEntity s) {
@@ -43,6 +44,6 @@ public record ServiceResponse(
                 s.getCustomDomainVerifiedAt(), s.getCustomDomainPending(), s.getCustomDomainToken(),
                 s.getCustomDomainRequestedAt(), s.getContainerName(), s.getContainerPort(), s.isEnvPendingDeploy(),
                 s.getEnvVars(), s.getVolumeMountPath(), s.getVolumeSizeGb(), s.getQuotaMemoryMb(),
-                s.getQuotaCpuMilli(), s.getQuotaStorageGb(), s.getLatestDeploymentId(), s.getCreatedAt());
+                s.getQuotaCpuMilli(), s.getQuotaStorageGb(), s.getLatestDeploymentId(), s.getCreatedAt(), s.getPreviewOf());
     }
 }

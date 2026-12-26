@@ -1,9 +1,10 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { environment } from '@env/environment';
 import { IdempotencyKeys } from './idempotency-keys';
 import {
+  Backup,
   CreateProjectRequest,
   CreateServiceRequest,
   DatabaseConnection,
@@ -79,6 +80,19 @@ export class ProjectsApi {
       .pipe(this.createKeys.settle(projectId, request), map(toService));
   }
 
+  /** A copy of a GitHub service that runs another branch. */
+  createPreview(serviceId: string, branch: string): Observable<Service> {
+    const request = { branch };
+    return this.http
+      .post<ApiService>(this.url(serviceId, 'previews'), request, { headers: this.createKeys.headers(serviceId, request) })
+      .pipe(this.createKeys.settle(serviceId, request), map(toService));
+  }
+
+  /** Runs the version of a preview on the service it belongs to; returns the deployment there. */
+  publishPreview(previewId: string): Observable<Deployment> {
+    return this.http.post<Deployment>(this.url(previewId, 'publish'), {});
+  }
+
   getService(serviceId: string): Observable<Service> {
     return this.service(this.http.get<ApiService>(this.url(serviceId)));
   }
@@ -142,6 +156,29 @@ export class ProjectsApi {
   /** Deploys an earlier deployment again; returns the new deployment. */
   rollback(serviceId: string, deploymentId: string): Observable<Deployment> {
     return this.http.post<Deployment>(this.url(serviceId, `deployments/${deploymentId}/rollback`), {});
+  }
+
+  // Backups
+
+  /** Newest first. */
+  getBackups(serviceId: string): Observable<Backup[]> {
+    return this.http.get<Backup[]>(this.url(serviceId, 'backups'));
+  }
+
+  createBackup(serviceId: string): Observable<Backup> {
+    return this.http.post<Backup>(this.url(serviceId, 'backups'), {});
+  }
+
+  restoreBackup(serviceId: string, backupId: string): Observable<Backup> {
+    return this.http.post<Backup>(this.url(serviceId, `backups/${backupId}/restore`), {});
+  }
+
+  deleteBackup(serviceId: string, backupId: string): Observable<void> {
+    return this.http.delete<void>(this.url(serviceId, `backups/${backupId}`));
+  }
+
+  downloadBackup(serviceId: string, backupId: string): Observable<HttpResponse<Blob>> {
+    return this.http.get(this.url(serviceId, `backups/${backupId}/file`), { observe: 'response', responseType: 'blob' });
   }
 
   // Addresses

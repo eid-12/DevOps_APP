@@ -25,7 +25,7 @@ public class ServiceLocks {
     private final Map<String, ReentrantLock> locks = new ConcurrentHashMap<>();
 
     /** Waits as long as needed; for background jobs. */
-    void run(String serviceId, Runnable job) {
+    public void run(String serviceId, Runnable job) {
         ReentrantLock lock = lockOf(serviceId);
         lock.lock();
         try {
@@ -43,7 +43,7 @@ public class ServiceLocks {
                 ReentrantLock lock = lockOf(id);
                 if (!lock.tryLock(MAX_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
-                            "A cancelled deploy is still finishing. Try again in a minute.");
+                            "A deploy or backup of this service is still finishing. Try again in a minute.");
                 }
                 held.push(lock);
             }
