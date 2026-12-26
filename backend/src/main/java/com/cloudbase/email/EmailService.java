@@ -1,6 +1,7 @@
 package com.cloudbase.email;
 
-import java.util.Map;
+import com.cloudbase.dto.EmailDtos.EmailDomainResponse;
+import com.cloudbase.dto.EmailDtos.EmailPreviewResponse;
 
 public interface EmailService {
     void sendRegistrationPending(String toEmail, String name);
@@ -33,10 +34,10 @@ public interface EmailService {
      * Send every transactional email template to {@code toEmail} for design QA.
      * @return summary of what was sent
      */
-    Map<String, Object> sendPreviewTemplates(String toEmail);
+    EmailPreviewResponse sendPreviewTemplates(String toEmail);
 
     /** One-time Resend domain registration (DNS records returned). */
-    Map<String, Object> createDomain();
+    EmailDomainResponse createDomain();
 
     boolean isEnabled();
 }

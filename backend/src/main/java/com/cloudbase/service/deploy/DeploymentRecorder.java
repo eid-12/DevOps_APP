@@ -18,6 +18,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -133,7 +134,7 @@ public class DeploymentRecorder {
         });
         if (finished) {
             services.findByIdWithProject(serviceId).ifPresent(s -> {
-                if (java.util.Objects.equals(startedWith, s.getEnvVars())) {
+                if (Objects.equals(startedWith, s.getEnvVars())) {
                     s.setEnvPendingDeploy(false);
                 }
                 setServiceStatus(s, ServiceStatus.RUNNING);

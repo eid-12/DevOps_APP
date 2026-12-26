@@ -1,6 +1,7 @@
 package com.cloudbase.service;
 
 import java.util.Locale;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -53,7 +54,7 @@ public final class CustomerMessages {
         String lower = checked.toLowerCase(Locale.ROOT);
         // The owner's app, not the platform: checked first, since an app answering 502 is not our outage.
         if (lower.startsWith("app ")) return APP_NOT_ANSWERING;
-        java.util.regex.Matcher stopped = STOPPED.matcher(lower);
+        Matcher stopped = STOPPED.matcher(lower);
         if (stopped.find()) {
             String code = stopped.group(1);
             return "Your service stopped right after starting" + (code != null ? " (exit code " + code + ")" : "")

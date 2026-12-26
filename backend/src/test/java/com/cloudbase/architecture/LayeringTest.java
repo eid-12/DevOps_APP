@@ -5,13 +5,17 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import jakarta.persistence.Entity;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
+
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 /** Controller → service → repository, kept by the build instead of by good intentions. */
@@ -56,10 +60,15 @@ class LayeringTest {
     }
 
     @Test
-    void newServicePackagesUseConstructorInjection() {
-        noFields().that().areDeclaredInClassesThat().resideInAnyPackage("..service.app..", "..service.deploy..",
-                        "..service.domain..", "..service.project..", "..service.support..", "..controller..")
-                .should().beAnnotatedWith(org.springframework.beans.factory.annotation.Autowired.class)
+    void dependenciesComeThroughTheConstructor() {
+        noFields().should().beAnnotatedWith(Autowired.class).check(CODE);
+    }
+
+    /** A Map says nothing about what an endpoint answers, so a renamed field breaks the web app unnoticed. */
+    @Test
+    void controllersAnswerWithNamedTypes() {
+        noMethods().that().areDeclaredInClassesThat().areAnnotatedWith(RestController.class)
+                .should().haveRawReturnType(Map.class)
                 .check(CODE);
     }
 }

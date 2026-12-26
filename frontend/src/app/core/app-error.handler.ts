@@ -10,7 +10,7 @@ export class AppErrorHandler implements ErrorHandler {
 
   handleError(error: unknown): void {
     console.error('[CloudBase]', error);
-    // Ignore noisy Angular/HTTP secondary errors already toasted by the API interceptor
+    // Failed requests are shown by the page that made them
     const text = error instanceof Error ? error.message : '';
     if (!text || text.includes('Http failure') || text.includes('HttpErrorResponse')) {
       return;

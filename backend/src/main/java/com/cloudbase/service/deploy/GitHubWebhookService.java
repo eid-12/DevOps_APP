@@ -1,11 +1,12 @@
 package com.cloudbase.service.deploy;
 
+import com.cloudbase.dto.WebhookResponse;
 import com.cloudbase.entity.DeploymentEntity;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.model.ServiceSourceType;
 import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.security.WebhookReplayGuard;
-import com.cloudbase.service.CiBootstrapService;
+import com.cloudbase.service.ci.CiBootstrapService;
 import com.cloudbase.service.PlatformSettingsService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -56,13 +57,6 @@ public class GitHubWebhookService {
         this.replayGuard = replayGuard;
     }
 
-    /** @param accepted false when the delivery was valid but there was nothing to do */
-    public record Result(boolean accepted, Map<String, Object> body) {
-        static Result ignored(String reason) {
-            return new Result(false, Map.of("ignored", true, "reason", reason));
-        }
-    }
-
     /** One workflow run as GitHub reported it. */
     private record Run(String action, String conclusion, String repository, String branch, String commitSha, String url) {
         boolean inProgress() {
@@ -82,26 +76,26 @@ public class GitHubWebhookService {
         }
     }
 
-    public Result handle(byte[] body, String signature, String event) {
+    public WebhookResponse handle(byte[] body, String signature, String event) {
         requireValidSignature(body, signature);
         if ("push".equalsIgnoreCase(event)) {
-            return Result.ignored("push_wait_for_workflow_run");
+            return WebhookResponse.ignored("push_wait_for_workflow_run");
         }
         if (!"workflow_run".equalsIgnoreCase(event)) {
-            return Result.ignored("event=" + event);
+            return WebhookResponse.ignored("event=" + event);
         }
         Map<String, Object> payload = parse(body);
         if (!(payload.get("workflow_run") instanceof Map<?, ?> workflow)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing workflow_run");
         }
         if (!WORKFLOW_NAME.equalsIgnoreCase(text(workflow.get("name")))) {
-            return Result.ignored("workflow=" + workflow.get("name"));
+            return WebhookResponse.ignored("workflow=" + workflow.get("name"));
         }
         String action = text(payload.get("action"));
         String replay = replayGuard.reject(workflow, action);
         if (replay != null) {
             log.warn("Ignored workflow_run delivery: {} (run {}, action {})", replay, workflow.get("id"), action);
-            return Result.ignored(replay);
+            return WebhookResponse.ignored(replay);
         }
         Run run = new Run(action, text(workflow.get("conclusion")), repositoryUrl(payload),
                 text(workflow.get("head_branch")), text(workflow.get("head_sha")), text(workflow.get("html_url")));
@@ -109,12 +103,12 @@ public class GitHubWebhookService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing repository or branch");
         }
         if (!run.inProgress() && !run.completed()) {
-            return Result.ignored("action=" + action);
+            return WebhookResponse.ignored("action=" + action);
         }
         return apply(run);
     }
 
-    private Result apply(Run run) {
+    private WebhookResponse apply(Run run) {
         List<ServiceEntity> matches = services.findBySourceType(ServiceSourceType.GITHUB).stream()
                 .filter(s -> isBuiltFrom(s, run.repository()))
                 .toList();
@@ -149,16 +143,7 @@ public class GitHubWebhookService {
                 log.warn("Webhook for service {} not applied: {}", service.getId(), e.getMessage());
             }
         }
-        return new Result(true, Map.of(
-                "matched", matches.size(),
-                "triggered", triggered,
-                "recorded", recorded,
-                "failed", failed,
-                "action", run.action(),
-                "conclusion", run.conclusion(),
-                "repository", run.repository(),
-                "branch", run.branch(),
-                "commitSha", run.commitSha()));
+        return WebhookResponse.applied(matches.size(), triggered, recorded, failed);
     }
 
     /** Only services whose owner was verified to have push access to this repository. */

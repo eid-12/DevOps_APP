@@ -7,6 +7,7 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -27,18 +28,18 @@ class TenantIngressNetworkTest {
 
     @Test
     void aStalledPortainerFailsWithinTheBound() {
-        PortainerClient c = client(call -> null);
-        c.networkPrepareTimeout = java.time.Duration.ofMillis(300);
+        NetworkClient c = client(call -> null);
+        c.prepareTimeout = Duration.ofMillis(300);
         long started = System.nanoTime();
         IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> c.ensureProjectNetwork("project-p1", "nginx-proxy", true).block(java.time.Duration.ofSeconds(5)));
+                () -> c.ensureProjectNetwork("project-p1", "nginx-proxy").block(Duration.ofSeconds(5)));
         assertTrue(e.getMessage().contains("Timed out") && e.getMessage().contains("nothing was deployed"), e.getMessage());
         assertTrue(System.nanoTime() - started < 3_000_000_000L);
     }
 
     private final List<String> calls = new ArrayList<>();
 
-    private PortainerClient client(Function<String, ClientResponse> responder) {
+    private NetworkClient client(Function<String, ClientResponse> responder) {
         PlatformSettingsService settings = mock(PlatformSettingsService.class);
         when(settings.get(PlatformSettingsService.PORTAINER_URL)).thenReturn("http://portainer.test");
         when(settings.get(PlatformSettingsService.PORTAINER_API_KEY)).thenReturn("synthetic");
@@ -49,7 +50,7 @@ class TenantIngressNetworkTest {
             ClientResponse response = responder.apply(call);
             return response == null ? Mono.never() : Mono.just(response);
         });
-        return new PortainerClient(settings, builder);
+        return new NetworkClient(new PortainerConnection(settings, builder));
     }
 
     private static ClientResponse json(String body) {
@@ -67,14 +68,14 @@ class TenantIngressNetworkTest {
     @Test
     void createsTheNetworkAndConnectsTheProxyWhenMissing() {
         boolean[] created = {false};
-        PortainerClient c = client(call -> switch (call) {
+        NetworkClient c = client(call -> switch (call) {
             case "GET /api/endpoints/3/docker/networks/project-p1" ->
                     created[0] ? json(network()) : ClientResponse.create(HttpStatus.NOT_FOUND).build();
             case "POST /api/endpoints/3/docker/networks/create" -> { created[0] = true; yield json("{\"Id\":\"n1\"}"); }
             case "POST /api/endpoints/3/docker/networks/project-p1/connect" -> json("{}");
             default -> ClientResponse.create(HttpStatus.INTERNAL_SERVER_ERROR).build();
         });
-        c.ensureProjectNetwork("project-p1", "nginx-proxy", true).block();
+        c.ensureProjectNetwork("project-p1", "nginx-proxy").block();
         assertEquals(List.of(
                 "GET /api/endpoints/3/docker/networks/project-p1",
                 "POST /api/endpoints/3/docker/networks/create",
@@ -86,7 +87,7 @@ class TenantIngressNetworkTest {
     @Test
     void losingTheRaceToAnotherDeployIsNotAFailure() {
         int[] looks = {0};
-        PortainerClient c = client(call -> switch (call) {
+        NetworkClient c = client(call -> switch (call) {
             case "GET /api/endpoints/3/docker/networks/project-p1" -> switch (looks[0]++) {
                 case 0 -> ClientResponse.create(HttpStatus.NOT_FOUND).build();
                 case 1 -> json(network());
@@ -96,36 +97,29 @@ class TenantIngressNetworkTest {
             case "POST /api/endpoints/3/docker/networks/project-p1/connect" -> ClientResponse.create(HttpStatus.FORBIDDEN).build();
             default -> ClientResponse.create(HttpStatus.INTERNAL_SERVER_ERROR).build();
         });
-        c.ensureProjectNetwork("project-p1", "nginx-proxy", true).block();
+        c.ensureProjectNetwork("project-p1", "nginx-proxy").block();
         assertEquals(3, looks[0]);
     }
 
     @Test
     void aProxyThatReallyCannotConnectStillFailsTheDeploy() {
-        PortainerClient c = client(call -> call.startsWith("GET") ? json(network())
+        NetworkClient c = client(call -> call.startsWith("GET") ? json(network())
                 : ClientResponse.create(HttpStatus.FORBIDDEN).build());
-        assertThrows(RuntimeException.class, () -> c.ensureProjectNetwork("project-p1", "nginx-proxy", true).block());
+        assertThrows(RuntimeException.class, () -> c.ensureProjectNetwork("project-p1", "nginx-proxy").block());
     }
 
     @Test
     void readyNetworkNeedsNoChanges() {
-        PortainerClient c = client(call -> json(network("nginx-proxy", "cb-svc-a", "cb-wt-svc-a")));
-        c.ensureProjectNetwork("project-p1", "nginx-proxy", true).block();
-        assertEquals(List.of("GET /api/endpoints/3/docker/networks/project-p1"), calls);
-    }
-
-    @Test
-    void databaseDeploysDoNotJoinTheProxy() {
-        PortainerClient c = client(call -> json(network("cb-svc-db")));
-        c.ensureProjectNetwork("project-p1", "nginx-proxy", false).block();
+        NetworkClient c = client(call -> json(network("nginx-proxy", "cb-svc-a", "cb-wt-svc-a")));
+        c.ensureProjectNetwork("project-p1", "nginx-proxy").block();
         assertEquals(List.of("GET /api/endpoints/3/docker/networks/project-p1"), calls);
     }
 
     @Test
     void refusesANetworkThatAlsoHoldsPlatformContainers() {
-        PortainerClient c = client(call -> json(network("nginx-proxy", "cloudbase-postgres", "portainer", "cb-svc-a")));
+        NetworkClient c = client(call -> json(network("nginx-proxy", "cloudbase-postgres", "portainer", "cb-svc-a")));
         IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> c.ensureProjectNetwork("project-p1", "nginx-proxy", true).block());
+                () -> c.ensureProjectNetwork("project-p1", "nginx-proxy").block());
         assertTrue(e.getMessage().contains("cloudbase-postgres") && e.getMessage().contains("portainer"), e.getMessage());
         assertEquals(1, calls.size(), "nothing is connected to a refused network");
     }

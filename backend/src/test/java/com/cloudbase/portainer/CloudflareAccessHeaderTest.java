@@ -1,5 +1,6 @@
 package com.cloudbase.portainer;
 
+import reactor.core.publisher.Mono;
 import com.cloudbase.npm.NpmClient;
 import com.cloudbase.service.PlatformSettingsService;
 import com.sun.net.httpserver.HttpServer;
@@ -66,8 +67,8 @@ class CloudflareAccessHeaderTest {
     void portainerAndNpmCallsCarryTheServiceToken() throws IOException {
         String url = serve();
         PlatformSettingsService s = settings(url, Map.of("CF-Access-Client-Id", "id.access", "CF-Access-Client-Secret", "s3cret"));
-        new PortainerClient(s, WebClient.builder()).listStacks().block();
-        new NpmClient(s, WebClient.builder()).getStatus().onErrorResume(e -> reactor.core.publisher.Mono.empty()).block();
+        new StackClient(new PortainerConnection(s, WebClient.builder())).list().block();
+        new NpmClient(s, WebClient.builder()).status().onErrorResume(e -> Mono.empty()).block();
         assertTrue(seen.size() >= 2, seen.toString());
         seen.forEach(h -> assertEquals("id.access|s3cret", h));
     }
@@ -75,7 +76,7 @@ class CloudflareAccessHeaderTest {
     @Test
     void noTokenMeansNoAccessHeaders() throws IOException {
         String url = serve();
-        new PortainerClient(settings(url, Map.of()), WebClient.builder()).listStacks().block();
+        new StackClient(new PortainerConnection(settings(url, Map.of()), WebClient.builder())).list().block();
         assertEquals(List.of("null|null"), seen);
     }
 }

@@ -8,9 +8,8 @@ import {
 } from './core/auth.guard';
 
 /**
- * CloudBase router — feature routes are lazy-loaded (loadChildren / loadComponent).
- * canMatch blocks chunk download; canActivate re-checks before activation.
- * Typing a URL without a valid JWT redirects to /auth.
+ * Every feature is downloaded when it is first opened. canMatch keeps its code from being downloaded without a session;
+ * canActivate checks again on every visit. Without a session both lead to /auth.
  */
 export const routes: Routes = [
   {
@@ -40,7 +39,7 @@ export const routes: Routes = [
         canActivate: [authenticatedGuard],
         data: { preload: true },
         loadChildren: () =>
-          import('./features/dashboard/dashboard.routes').then(m => m.DASHBOARD_ROUTES)
+          import('./features/projects/projects.routes').then(m => m.DASHBOARD_ROUTES)
       },
       {
         path: 'projects',

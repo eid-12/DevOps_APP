@@ -25,48 +25,43 @@
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .hero-note { margin: 14px 0 0; color: var(--muted); font-size: 14px; }
 
-/* What one push does, written as a job ticket. */
-.ticket { border: 1px solid var(--ink); background: var(--surface); }
-
-.ticket-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 18px;
-  border-bottom: 1px solid var(--ink);
-  font-family: $font-mono;
-  font-size: 14px;
-
-  b { font-weight: 600; }
+/* A terminal typing one push. It keeps the colours of a real one, whatever the page around it wears. */
+.terminal {
+  overflow: hidden;
+  border: 1px solid #2c3541;
+  border-radius: 10px;
+  background: #151a21;
+  box-shadow: var(--shadow);
 }
 
-.ticket-steps {
-  margin: 0;
-  padding: 8px 18px;
-  list-style: none;
+.terminal-bar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid #232c39; background: #0f172a; }
 
-  li {
-    position: relative;
-    padding: 9px 0 9px 26px;
-    font-family: $font-mono;
-    font-size: 13.5px;
-    overflow-wrap: anywhere;
-  }
-
-  li::before { content: ''; position: absolute; left: 0; top: 15px; width: 10px; height: 10px; background: var(--ok); }
-  li:first-child::before { background: var(--ink); }
-  li:not(:last-child)::after { content: ''; position: absolute; left: 4px; top: 25px; bottom: -15px; width: 2px; background: var(--border-strong); }
+.terminal-dot { width: 11px; height: 11px; border-radius: 50%;
+  &.red { background: #d97979; }
+  &.yellow { background: #c9a227; }
+  &.green { background: #5a9e82; }
 }
 
-.ticket-result {
-  padding: 14px 18px;
-  border-top: 1px solid var(--ink);
-  background: var(--signal);
+.terminal-title { flex: 1; color: #94a3b8; font-family: $font-mono; font-size: 11.5px; text-align: center; }
+
+/* As tall as the finished screen, so the page does not move while it types. */
+.terminal-body {
+  min-height: 260px;
+  padding: 20px;
+  color: #94a3b8;
   font-family: $font-mono;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.75;
   overflow-wrap: anywhere;
+
+  .prompt { color: #6b9ac4; }
+  .cmd { color: #c3cbd6; font-weight: 600; }
+  .success { color: #7ab89a; }
+  .highlight { color: var(--signal); }
 }
+
+.cursor { color: #6b9ac4; animation: cursor-blink 1s step-end infinite; }
+@keyframes cursor-blink { 50% { opacity: 0; } }
 
 /* Platform status: one line of readings. */
 .readings { border-block: 1px solid var(--ink); }

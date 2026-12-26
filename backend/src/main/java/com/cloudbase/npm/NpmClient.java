@@ -1,5 +1,6 @@
 package com.cloudbase.npm;
 
+import com.cloudbase.service.PlatformSettingsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.ParameterizedTypeReference;
@@ -9,8 +10,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
-import com.cloudbase.service.PlatformSettingsService;
+import reactor.util.retry.Retry;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +50,7 @@ public class NpmClient {
         settings.addChangeListener(this::reloadFromSettings);
     }
 
-    public void reloadFromSettings() {
+    private void reloadFromSettings() {
         String npmUrl = settings.get(PlatformSettingsService.NPM_URL);
         this.identity = settings.get(PlatformSettingsService.NPM_EMAIL);
         this.secret = settings.get(PlatformSettingsService.NPM_PASSWORD);
@@ -67,35 +69,27 @@ public class NpmClient {
         return enabled && identity != null && !identity.isBlank() && secret != null && !secret.isBlank();
     }
 
-    public Mono<Map<String, Object>> getStatus() {
+    /** "connected", "disabled" or "error". */
+    public Mono<String> status() {
         if (!isEnabled()) {
-            return Mono.just(Map.of("status", "disabled"));
+            return Mono.just("disabled");
         }
         // Brief retries: Cloudflare/tunnel occasionally resets mid-handshake.
         return withToken(token -> webClient.get()
                         .uri("/api/")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .retrieve()
-                        .bodyToMono(MAP_TYPE)
-                        .map(body -> Map.<String, Object>of("status", "connected")))
-                .retryWhen(reactor.util.retry.Retry.fixedDelay(2, java.time.Duration.ofMillis(400))
+                        .toBodilessEntity()
+                        .thenReturn("connected"))
+                .retryWhen(Retry.fixedDelay(2, Duration.ofMillis(400))
                         .filter(ex -> !(ex instanceof IllegalStateException)))
-                .onErrorReturn(Map.of("status", "error"));
+                .onErrorReturn("error");
     }
 
     /**
      * Create or update a Proxy Host mapping one or more hostnames → Docker container:port.
      * @return NPM proxy host id
      */
-    public Mono<Integer> upsertProxyHost(
-            Integer existingHostId,
-            String fqdn,
-            String forwardHost,
-            int forwardPort
-    ) {
-        return upsertProxyHost(existingHostId, List.of(fqdn), forwardHost, forwardPort);
-    }
-
     public Mono<Integer> upsertProxyHost(
             Integer existingHostId,
             List<String> fqdns,
@@ -143,6 +137,7 @@ public class NpmClient {
                 .doOnSuccess(id -> log.info("Created NPM proxy host {}", label));
     }
 
+    /** One that is already gone is fine; any other failure propagates. */
     public Mono<Void> deleteProxyHost(Integer hostId) {
         if (!isEnabled() || hostId == null || hostId <= 0) {
             return Mono.empty();
@@ -151,12 +146,10 @@ public class NpmClient {
                 .uri("/api/nginx/proxy-hosts/{id}", hostId)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .retrieve()
-                .bodyToMono(Void.class)
+                .toBodilessEntity()
+                .then()
                 .doOnSuccess(v -> log.info("Deleted NPM proxy host id={}", hostId)))
-                .onErrorResume(e -> {
-                    log.warn("NPM delete host {} failed: {}", hostId, e.getMessage());
-                    return Mono.empty();
-                });
+                .onErrorResume(WebClientResponseException.NotFound.class, e -> Mono.empty());
     }
 
     /**

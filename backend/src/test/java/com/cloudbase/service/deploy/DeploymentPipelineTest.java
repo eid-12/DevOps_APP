@@ -1,5 +1,6 @@
 package com.cloudbase.service.deploy;
 
+import com.cloudbase.portainer.PortainerStack;
 import com.cloudbase.entity.DeploymentEntity;
 import com.cloudbase.entity.ProjectEntity;
 import com.cloudbase.entity.ServiceEntity;
@@ -8,7 +9,9 @@ import com.cloudbase.model.ServiceSourceType;
 import com.cloudbase.model.ServiceStatus;
 import com.cloudbase.portainer.ComposeGenerator;
 import com.cloudbase.portainer.EdgeRouter;
-import com.cloudbase.portainer.PortainerClient;
+import com.cloudbase.portainer.StackClient;
+import com.cloudbase.portainer.ContainerClient;
+import com.cloudbase.portainer.NetworkClient;
 import com.cloudbase.portainer.TenantIsolationVerifier;
 import com.cloudbase.repository.DeploymentRepository;
 import com.cloudbase.repository.ServiceRepository;
@@ -49,7 +52,9 @@ class DeploymentPipelineTest {
     private final ImageGate images = mock(ImageGate.class);
     private final AppHealthProbe probe = mock(AppHealthProbe.class);
     private final ComposeGenerator compose = mock(ComposeGenerator.class);
-    private final PortainerClient portainer = mock(PortainerClient.class);
+    private final StackClient stacks = mock(StackClient.class);
+    private final ContainerClient containers = mock(ContainerClient.class);
+    private final NetworkClient networks = mock(NetworkClient.class);
     private final EdgeRouter edge = mock(EdgeRouter.class);
     private final TenantIsolationVerifier isolation = mock(TenantIsolationVerifier.class);
     private final TenantRoutingService routing = mock(TenantRoutingService.class);
@@ -58,7 +63,7 @@ class DeploymentPipelineTest {
     private final DeployOutcomeNotifier notifier = mock(DeployOutcomeNotifier.class);
     private final DeployWorker worker = mock(DeployWorker.class);
     private final DeploymentPipeline pipeline = new DeploymentPipeline(deployments, services, recorder, variables,
-            images, probe, compose, portainer, edge, isolation, routing, domains, runtime, notifier,
+            images, probe, compose, stacks, containers, networks, edge, isolation, routing, domains, runtime, notifier,
             mock(DockerJanitor.class), worker, new ServiceLocks(),
             new TransactionTemplate(mock(PlatformTransactionManager.class)), 0);
 
@@ -84,10 +89,10 @@ class DeploymentPipelineTest {
         when(recorder.failed(any(), any(), any())).thenReturn(true);
         when(edge.ensureEdge()).thenReturn(Mono.empty());
         when(edge.edgeName()).thenReturn("edge");
-        when(portainer.ensureProjectNetwork(any(), any(), anyBoolean())).thenReturn(Mono.empty());
+        when(networks.ensureProjectNetwork(any(), any())).thenReturn(Mono.empty());
         isolationIs(TenantIsolationVerifier.Result.PROTECTED);
-        when(portainer.upsertStack(any(), any(), any(), any(), anyBoolean())).thenReturn(Mono.just(Map.of("Id", 7)));
-        when(portainer.waitUntilRunning(any(), anyInt(), anyLong())).thenReturn(Mono.just(Map.of()));
+        when(stacks.upsert(any(), any(), any(), any(), anyBoolean())).thenReturn(Mono.just(new PortainerStack(7, "cb-p-s", 1, null)));
+        when(containers.waitUntilRunning(any(), anyInt(), anyLong())).thenReturn(Mono.empty());
         when(domains.primaryHost(app)).thenReturn("app.example.test");
     }
 
@@ -96,7 +101,7 @@ class DeploymentPipelineTest {
     }
 
     private void verifyNothingStarted() {
-        verify(portainer, never()).upsertStack(any(), any(), any(), any(), anyBoolean());
+        verify(stacks, never()).upsert(any(), any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -122,7 +127,7 @@ class DeploymentPipelineTest {
     void aMissingImageEndsTheDeployBeforeTheHostChanges() {
         doThrow(new DeployRefusedException("Docker image not found")).when(images).requireReady(any(), any(), any());
         pipeline.enqueue("s", "d");
-        verify(portainer, never()).ensureProjectNetwork(any(), any(), anyBoolean());
+        verify(networks, never()).ensureProjectNetwork(any(), any());
         verifyNothingStarted();
         verify(recorder).failed("s", "d", "Docker image not found");
     }
@@ -158,7 +163,7 @@ class DeploymentPipelineTest {
     @Test
     void aShutdownDoesNotFailTheDeploySoItCanResume() {
         when(worker.isStopping()).thenReturn(true);
-        when(portainer.upsertStack(any(), any(), any(), any(), anyBoolean()))
+        when(stacks.upsert(any(), any(), any(), any(), anyBoolean()))
                 .thenReturn(Mono.error(new IllegalStateException("interrupted")));
         pipeline.enqueue("s", "d");
         verify(recorder, never()).failed(any(), any(), any());

@@ -5,10 +5,12 @@ import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.UserEntity;
 import com.cloudbase.model.AccountStatus;
 import com.cloudbase.model.UserRole;
+import com.cloudbase.repository.ProjectRepository;
 import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.repository.UserRepository;
 import com.cloudbase.security.JwtService;
 import io.jsonwebtoken.Claims;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -32,7 +34,7 @@ class StompOutboundGuardTest {
     private final JwtService jwt = mock(JwtService.class);
     private final UserRepository users = mock(UserRepository.class);
     private final ServiceRepository services = mock(ServiceRepository.class);
-    private final com.cloudbase.repository.ProjectRepository projects = mock(com.cloudbase.repository.ProjectRepository.class);
+    private final ProjectRepository projects = mock(ProjectRepository.class);
     private final StompAuthChannelInterceptor interceptor = new StompAuthChannelInterceptor(jwt, users, services, projects);
     private final UserEntity owner = new UserEntity();
 
@@ -133,7 +135,7 @@ class StompOutboundGuardTest {
         extra.setSessionId("s-extra");
         extra.setNativeHeader("Authorization", "Bearer t");
         extra.setLeaveMutable(true);
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> interceptor.preSend(
+        Assertions.assertThrows(IllegalArgumentException.class, () -> interceptor.preSend(
                 MessageBuilder.createMessage(new byte[0], extra.getMessageHeaders()), mock(MessageChannel.class)));
         assertEquals(StompAuthChannelInterceptor.MAX_SESSIONS_PER_USER, interceptor.connectedSessionCount());
     }
@@ -160,13 +162,13 @@ class StompOutboundGuardTest {
         a.setSessionId("sess-1");
         a.setDestination("/topic/services/other");
         a.setUser(interceptor.sessionUser("sess-1"));
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> interceptor.preSend(
+        Assertions.assertThrows(IllegalArgumentException.class, () -> interceptor.preSend(
                 MessageBuilder.createMessage(new byte[0], a.getMessageHeaders()), mock(MessageChannel.class)));
         StompHeaderAccessor b = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
         b.setSessionId("sess-1");
         b.setDestination("/topic/services/missing");
         b.setUser(interceptor.sessionUser("sess-1"));
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> interceptor.preSend(
+        Assertions.assertThrows(IllegalArgumentException.class, () -> interceptor.preSend(
                 MessageBuilder.createMessage(new byte[0], b.getMessageHeaders()), mock(MessageChannel.class)));
     }
 }

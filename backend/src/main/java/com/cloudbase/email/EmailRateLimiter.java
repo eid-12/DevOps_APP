@@ -1,5 +1,6 @@
 package com.cloudbase.email;
 
+import com.cloudbase.security.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -247,7 +248,7 @@ public class EmailRateLimiter {
     }
 
     static String clientIp(HttpServletRequest request) {
-        return com.cloudbase.security.ClientIpResolver.resolve(request);
+        return ClientIpResolver.resolve(request);
     }
 
     private static final class SendBucket {

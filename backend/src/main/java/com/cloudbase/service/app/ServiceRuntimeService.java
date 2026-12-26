@@ -1,5 +1,8 @@
 package com.cloudbase.service.app;
 
+import com.cloudbase.dto.RuntimeDtos.LogLine;
+import com.cloudbase.dto.RuntimeDtos.MetricsResponse;
+import com.cloudbase.dto.RuntimeDtos.ResourceUsage;
 import com.cloudbase.entity.DeploymentEntity;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.UserEntity;
@@ -17,10 +20,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /** Looks into a running service: logs, terminal and metrics. */
 @Service
@@ -45,11 +46,11 @@ public class ServiceRuntimeService {
     }
 
     /** The latest deploy's log followed by what the container printed. */
-    public List<Map<String, Object>> logs(String serviceId, UserEntity user, int tail) {
+    public List<LogLine> logs(String serviceId, UserEntity user, int tail) {
         ServiceEntity service = access.service(serviceId, user);
         int lines = Math.min(MAX_LOG_LINES, Math.max(1, tail));
-        List<Map<String, Object>> out = new ArrayList<>(latestDeployLog(serviceId, Math.max(40, Math.min(80, lines))));
-        List<Map<String, Object>> container = containerLog(service, lines);
+        List<LogLine> out = new ArrayList<>(latestDeployLog(serviceId, Math.max(40, Math.min(80, lines))));
+        List<LogLine> container = containerLog(service, lines);
         if (!out.isEmpty() && !container.isEmpty()) {
             out.add(line("split-container", Instant.now(), "info", "system", "── Container logs ──"));
         }
@@ -60,23 +61,23 @@ public class ServiceRuntimeService {
         return out;
     }
 
-    private List<Map<String, Object>> containerLog(ServiceEntity service, int lines) {
+    private List<LogLine> containerLog(ServiceEntity service, int lines) {
         try {
-            return runtime.fetchLogs(service, lines);
+            return runtime.logs(service, lines);
         } catch (RuntimeException e) {
             log.debug("No container logs for {}: {}", service.getId(), e.getMessage()); // the deploy log still helps
             return List.of();
         }
     }
 
-    private List<Map<String, Object>> latestDeployLog(String serviceId, int maxLines) {
+    private List<LogLine> latestDeployLog(String serviceId, int maxLines) {
         DeploymentEntity latest = deployments.findByServiceIdOrderByStartedAtDesc(serviceId, PageRequest.of(0, 1))
                 .stream().findFirst().orElse(null);
         if (latest == null) {
             return List.of();
         }
         Instant time = latest.getStartedAt() == null ? Instant.now() : latest.getStartedAt();
-        List<Map<String, Object>> out = new ArrayList<>();
+        List<LogLine> out = new ArrayList<>();
         out.add(line(latest.getId() + "-head", time, "info", "deploy",
                 "── Deploy " + latest.getId() + " · " + latest.getStatus() + " ──"));
         if (latest.getLogs() != null) {
@@ -105,8 +106,8 @@ public class ServiceRuntimeService {
         };
     }
 
-    private static Map<String, Object> line(String id, Instant time, String level, String stream, String message) {
-        return Map.of("id", id, "timestamp", time.toString(), "level", level, "stream", stream, "message", message);
+    private static LogLine line(String id, Instant time, String level, String stream, String message) {
+        return new LogLine(id, time.toString(), level, stream, message);
     }
 
     public List<String> exec(String serviceId, UserEntity user, String command) {
@@ -118,18 +119,17 @@ public class ServiceRuntimeService {
         return runtime.exec(service, command);
     }
 
-    public Map<String, Object> metrics(String serviceId, UserEntity user, String range) {
+    public MetricsResponse metrics(String serviceId, UserEntity user, String range) {
         ServiceEntity service = access.service(serviceId, user);
         String window = range == null || range.isBlank() ? "1h" : range;
-        Map<String, Object> live = runtime.fetchMetrics(service);
-        try {
-            metrics.recordSample(serviceId, live);
-        } catch (RuntimeException e) {
-            log.debug("Metrics sample for {} not stored: {}", serviceId, e.getMessage());
+        ResourceUsage now = runtime.usage(service).orElse(null);
+        if (now != null) {
+            try {
+                metrics.record(serviceId, now);
+            } catch (RuntimeException e) {
+                log.debug("Metrics sample for {} not stored: {}", serviceId, e.getMessage());
+            }
         }
-        Map<String, Object> out = new LinkedHashMap<>(live);
-        out.put("range", window);
-        out.put("history", metrics.history(serviceId, window));
-        return out;
+        return MetricsResponse.of(serviceId, now, window, metrics.history(serviceId, window));
     }
 }

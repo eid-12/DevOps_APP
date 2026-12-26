@@ -1,5 +1,6 @@
 package com.cloudbase.security;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -101,7 +102,7 @@ class LoginRateLimiterTest {
         }
         clock.plus(LoginRateLimiter.WINDOW.plusSeconds(1));
         limiter.recordFailure("one-more@x.test", "10.9.9.9");
-        org.junit.jupiter.api.Assertions.assertTrue(limiter.trackedKeys() < 10,
+        Assertions.assertTrue(limiter.trackedKeys() < 10,
                 "expired entries are dropped, left: " + limiter.trackedKeys());
     }
 

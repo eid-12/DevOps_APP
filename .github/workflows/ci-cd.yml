@@ -91,6 +91,9 @@ jobs:
       - name: No known high/critical vulnerabilities in shipped dependencies
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=high
+      - name: Unit tests
+        working-directory: frontend
+        run: npm test -- --watch=false
       - name: Production build (strict type/template check)
         working-directory: frontend
         run: npm run build

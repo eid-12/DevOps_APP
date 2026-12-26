@@ -10,7 +10,6 @@ import com.cloudbase.model.DeploymentStatus;
 import com.cloudbase.model.UserRole;
 import com.cloudbase.repository.DeploymentRepository;
 import com.cloudbase.repository.ServiceRepository;
-import com.cloudbase.service.PlanQuotaService;
 import com.cloudbase.service.support.AccessGuard;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +37,7 @@ class DeploymentServiceTest {
     private final DeploymentRepository deployments = mock(DeploymentRepository.class);
     private final DeploymentRecorder recorder = mock(DeploymentRecorder.class);
     private final DeploymentLauncher launcher = mock(DeploymentLauncher.class);
-    private final DeploymentService service = new DeploymentService(access, mock(PlanQuotaService.class), deployments,
+    private final DeploymentService service = new DeploymentService(access, deployments,
             mock(ServiceRepository.class), recorder, launcher);
     private final UserEntity owner = new UserEntity();
     private final ServiceEntity app = ServiceEntity.builder().id("s1").sourceDetails(new HashMap<>(Map.of("branch", "main")))

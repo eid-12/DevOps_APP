@@ -32,10 +32,10 @@ public class ServiceEntity {
     private String customDomainToken;
 
     @Column(name = "custom_domain_requested_at")
-    private java.time.Instant customDomainRequestedAt;
+    private Instant customDomainRequestedAt;
 
     @Column(name = "custom_domain_verified_at")
-    private java.time.Instant customDomainVerifiedAt;
+    private Instant customDomainVerifiedAt;
 
     /** Held stopped by the platform while this service's network isolation could not be proven. */
     @Column(name = "quarantined", nullable = false)

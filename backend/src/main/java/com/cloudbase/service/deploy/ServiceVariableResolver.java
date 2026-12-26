@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -164,7 +165,7 @@ public class ServiceVariableResolver {
 
     private static List<Map<String, Object>> projectVariables(ServiceEntity service) {
         List<Map<String, Object>> shared = service.getProject() == null ? null : service.getProject().getSharedVariables();
-        return shared == null ? List.of() : shared.stream().filter(java.util.Objects::nonNull).toList();
+        return shared == null ? List.of() : shared.stream().filter(Objects::nonNull).toList();
     }
 
     private static boolean hasReference(String value) {

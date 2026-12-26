@@ -10,7 +10,7 @@ import com.cloudbase.model.ServiceStatus;
 import com.cloudbase.model.VolumeMount;
 import com.cloudbase.repository.DeploymentRepository;
 import com.cloudbase.repository.ServiceRepository;
-import com.cloudbase.service.CiBootstrapService;
+import com.cloudbase.service.ci.CiBootstrapService;
 import com.cloudbase.service.ComposeInputValidator;
 import com.cloudbase.service.ContainerRuntimeService;
 import com.cloudbase.service.DockerJanitor;
@@ -151,7 +151,7 @@ public class ServiceManagementService {
     private void applyLimits(ServiceEntity service, UserEntity user, ResourceQuota limits) {
         if (limits == null) return;
         ComposeInputValidator.requireResourceLimits(limits.memoryMb(), limits.cpuMilli(), limits.storageGb());
-        quotas.assertCanUpdateQuotas(user, limits.memoryMb() - service.getQuotaMemoryMb(), 0,
+        quotas.requireRoomFor(user, limits.memoryMb() - service.getQuotaMemoryMb(), 0,
                 limits.cpuMilli() - service.getQuotaCpuMilli());
         service.setQuotaMemoryMb(limits.memoryMb());
         service.setQuotaCpuMilli(limits.cpuMilli());
@@ -164,7 +164,7 @@ public class ServiceManagementService {
             service.setVolumeSizeGb(null);
         } else if (volume != null) {
             int current = service.getVolumeSizeGb() == null ? 0 : service.getVolumeSizeGb();
-            quotas.assertCanUpdateQuotas(user, 0, volume.sizeGb() - current, 0);
+            quotas.requireRoomFor(user, 0, volume.sizeGb() - current, 0);
             service.setVolumeMountPath(VolumeMountValidator.normalizeAndValidate(volume.mountPath()));
             service.setVolumeSizeGb(volume.sizeGb());
         }

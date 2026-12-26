@@ -51,13 +51,13 @@ class ComposeNetworkIsolationTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void tenantContainersCannotEscalateAndHaveAProcessCap() {
+    void tenantContainersCannotEscalateOrTakeTheWholeHost() {
         for (String fixture : ComposeFixtures.all().keySet()) {
             Map<String, Object> svc = tenantService(stack(fixture));
             assertEquals(List.of("no-new-privileges:true"), svc.get("security_opt"), fixture);
             Map<String, Object> limits = (Map<String, Object>) ((Map<String, Object>) ((Map<String, Object>) svc.get("deploy"))
                     .get("resources")).get("limits");
-            assertTrue(limits.containsKey("pids"), fixture);
+            assertTrue(limits.keySet().containsAll(List.of("memory", "cpus", "pids")), fixture);
         }
     }
 

@@ -9,7 +9,9 @@ import reactor.core.publisher.Mono;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
@@ -41,18 +43,21 @@ public class EdgeRouter {
     private static final Pattern HOST = Pattern.compile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$");
     private static final Pattern UPSTREAM = Pattern.compile("^cb-[a-z0-9-]+:[0-9]{1,5}$");
 
-    private final PortainerClient portainer;
+    private final ContainerClient containers;
+    private final NetworkClient networks;
     private final String edgeName;
     private final String edgeNetwork;
     private final String proxyContainer;
 
     public EdgeRouter(
-            PortainerClient portainer,
+            ContainerClient containers,
+            NetworkClient networks,
             @Value("${cloudbase.edge.container:cloudbase-edge}") String edgeName,
             @Value("${cloudbase.edge.network:cloudbase-edge}") String edgeNetwork,
             @Value("${cloudbase.proxy.container:nginx-proxy}") String proxyContainer
     ) {
-        this.portainer = portainer;
+        this.containers = containers;
+        this.networks = networks;
         this.edgeName = edgeName;
         this.edgeNetwork = edgeNetwork;
         this.proxyContainer = proxyContainer;
@@ -69,10 +74,10 @@ public class EdgeRouter {
      * pass, so tenant routing is down for seconds, once per image change.
      */
     public Mono<Boolean> retireIfOutdated() {
-        return portainer.findContainer(edgeName)
-                .flatMap(c -> imageRef().equals(label(c, IMAGE_LABEL))
+        return containers.find(edgeName)
+                .flatMap(c -> imageRef().equals(c.label(IMAGE_LABEL))
                         ? Mono.just(false)
-                        : portainer.removeContainer(edgeName)
+                        : containers.remove(edgeName)
                                 .doOnSuccess(v -> log.info("Edge {} runs an outdated image; recreating it on {}", edgeName, imageRef()))
                                 .thenReturn(true))
                 .defaultIfEmpty(false);
@@ -80,28 +85,25 @@ public class EdgeRouter {
 
     /** Edge network with the proxy on it, and a running edge whose access rule matches that network. */
     public Mono<Void> ensureEdge() {
-        return portainer.ensureNetwork(edgeNetwork, Map.of("cloudbase.role", "edge"))
+        return networks.ensure(edgeNetwork, Map.of("cloudbase.role", "edge"))
                 .flatMap(network -> {
-                    String subnet = subnet(network);
+                    String subnet = network.subnet();
                     if (subnet == null) {
                         return Mono.error(new IllegalStateException("Edge network " + edgeNetwork + " has no subnet"));
                     }
-                    return portainer.connectIfMissing(edgeNetwork, network, proxyContainer)
-                            .then(portainer.findContainer(edgeName)
-                                    .map(c -> java.util.Optional.of(c))
-                                    .defaultIfEmpty(java.util.Optional.empty()))
-                            .flatMap(existing -> {
-                                if (existing.isEmpty()) {
-                                    return create(subnet);
-                                }
-                                Map<String, Object> c = existing.get();
-                                if (!subnet.equals(label(c, SUBNET_LABEL))) {
-                                    return portainer.removeContainer(edgeName).then(create(subnet));
-                                }
-                                return running(c) ? Mono.<Void>empty() : portainer.startContainer(edgeName);
-                            });
+                    return networks.connectIfMissing(network, proxyContainer)
+                            .then(containers.find(edgeName).map(Optional::of).defaultIfEmpty(Optional.empty()))
+                            .flatMap(existing -> existing.map(edge -> keep(edge, subnet)).orElseGet(() -> create(subnet)));
                 })
                 .doOnError(e -> log.warn("Edge not ready: {}", e.getMessage()));
+    }
+
+    /** The access rule names the network's address range, so an edge made for another range is made again. */
+    private Mono<Void> keep(ContainerDetails edge, String subnet) {
+        if (!subnet.equals(edge.label(SUBNET_LABEL))) {
+            return containers.remove(edgeName).then(create(subnet));
+        }
+        return edge.isRunning() ? Mono.empty() : containers.start(edgeName);
     }
 
     private Mono<Void> create(String subnet) {
@@ -115,7 +117,7 @@ public class EdgeRouter {
                         "SecurityOpt", List.of("no-new-privileges:true"),
                         "Memory", 64L * 1024 * 1024));
         log.info("Creating edge {} on {} ({})", edgeName, edgeNetwork, subnet);
-        return portainer.createAndStart(edgeName, IMAGE, TAG, body);
+        return containers.createAndStart(edgeName, IMAGE, TAG, body);
     }
 
     /** Replace the route table (hostname -> container:port) and reload; invalid entries are skipped. */
@@ -124,7 +126,7 @@ public class EdgeRouter {
         String b64 = Base64.getEncoder().encodeToString(table.getBytes(StandardCharsets.UTF_8));
         String cmd = "printf %s " + b64 + " | base64 -d > /etc/nginx/cb-routes.map.new"
                 + " && mv /etc/nginx/cb-routes.map.new /etc/nginx/cb-routes.map && nginx -t -q && nginx -s reload";
-        return portainer.exec(edgeName, cmd)
+        return containers.exec(edgeName, cmd)
                 .doOnSuccess(out -> log.info("Edge routes written: {} hosts", routes.size()))
                 .then();
     }
@@ -132,7 +134,7 @@ public class EdgeRouter {
     static String routeTable(Map<String, String> routes) {
         StringBuilder sb = new StringBuilder();
         new TreeMap<>(routes).forEach((host, upstream) -> {
-            String h = host == null ? "" : host.trim().toLowerCase();
+            String h = host == null ? "" : host.trim().toLowerCase(Locale.ROOT);
             if (HOST.matcher(h).matches() && upstream != null && UPSTREAM.matcher(upstream).matches()) {
                 sb.append(h).append(' ').append(upstream).append(";\n");
             } else {
@@ -170,27 +172,5 @@ public class EdgeRouter {
         String b64 = Base64.getEncoder().encodeToString(conf.getBytes(StandardCharsets.UTF_8));
         return "rm -f /etc/nginx/conf.d/*.conf && printf %s " + b64 + " | base64 -d > /etc/nginx/conf.d/edge.conf"
                 + " && touch /etc/nginx/cb-routes.map && exec nginx -g 'daemon off;'";
-    }
-
-    @SuppressWarnings("unchecked")
-    static String subnet(Map<String, Object> network) {
-        if (network.get("IPAM") instanceof Map<?, ?> ipam && ipam.get("Config") instanceof List<?> cfg && !cfg.isEmpty()
-                && cfg.get(0) instanceof Map<?, ?> first && first.get("Subnet") != null) {
-            return String.valueOf(first.get("Subnet"));
-        }
-        return null;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static String label(Map<String, Object> container, String key) {
-        if (container.get("Config") instanceof Map<?, ?> cfg && cfg.get("Labels") instanceof Map<?, ?> labels) {
-            Object v = labels.get(key);
-            return v == null ? null : String.valueOf(v);
-        }
-        return null;
-    }
-
-    private static boolean running(Map<String, Object> container) {
-        return container.get("State") instanceof Map<?, ?> s && Boolean.TRUE.equals(s.get("Running"));
     }
 }

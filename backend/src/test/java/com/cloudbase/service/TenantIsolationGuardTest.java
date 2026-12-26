@@ -1,16 +1,19 @@
 package com.cloudbase.service;
 
+import com.cloudbase.portainer.ContainerDetails;
 import com.cloudbase.entity.ProjectEntity;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.model.ServiceStatus;
 import com.cloudbase.portainer.ComposeGenerator;
 import com.cloudbase.portainer.EdgeRouter;
-import com.cloudbase.portainer.PortainerClient;
+import com.cloudbase.portainer.ContainerClient;
+import com.cloudbase.portainer.NetworkClient;
 import com.cloudbase.portainer.TenantIsolationVerifier;
 import com.cloudbase.portainer.TenantIsolationVerifier.Outcome;
 import com.cloudbase.portainer.TenantIsolationVerifier.Result;
 import com.cloudbase.repository.ServiceRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
@@ -35,7 +38,8 @@ class TenantIsolationGuardTest {
 
     private final ServiceRepository repo = mock(ServiceRepository.class);
     private final TenantIsolationVerifier verifier = mock(TenantIsolationVerifier.class);
-    private final PortainerClient portainer = mock(PortainerClient.class);
+    private final ContainerClient containers = mock(ContainerClient.class);
+    private final NetworkClient networks = mock(NetworkClient.class);
     private final NotificationService notifications = mock(NotificationService.class);
     private final ServiceEntity svc = ServiceEntity.builder().id("svc-a").name("web").status(ServiceStatus.RUNNING)
             .containerName("cb-svc-a").portainerStackId(7)
@@ -45,21 +49,22 @@ class TenantIsolationGuardTest {
     @SuppressWarnings("unchecked")
     private TenantIsolationGuard guard() {
         TransactionTemplate tx = mock(TransactionTemplate.class);
-        when(tx.execute(any())).thenAnswer(i -> ((org.springframework.transaction.support.TransactionCallback<Object>) i.getArgument(0)).doInTransaction(null));
+        when(tx.execute(any())).thenAnswer(i -> ((TransactionCallback<Object>) i.getArgument(0)).doInTransaction(null));
         doAnswer(i -> { ((Consumer<Object>) i.getArgument(0)).accept(null); return null; }).when(tx).executeWithoutResult(any());
         EdgeRouter edge = mock(EdgeRouter.class);
         when(edge.edgeName()).thenReturn("cloudbase-edge");
         when(edge.ensureEdge()).thenReturn(Mono.empty());
-        when(portainer.ensureProjectNetwork(anyString(), anyString(), anyBoolean())).thenReturn(Mono.empty());
-        when(portainer.findContainer("cb-svc-a")).thenAnswer(i -> Mono.just(Map.of("State", Map.of("Running", containerRunning))));
-        when(portainer.stopContainer("cb-svc-a")).thenAnswer(i -> { containerRunning = false; return Mono.empty(); });
-        when(portainer.startContainer("cb-svc-a")).thenAnswer(i -> { containerRunning = true; return Mono.empty(); });
+        when(networks.ensureProjectNetwork(anyString(), anyString())).thenReturn(Mono.empty());
+        when(containers.find("cb-svc-a")).thenAnswer(i -> Mono.just(new ContainerDetails(null,
+                new ContainerDetails.State(containerRunning ? "running" : "exited", containerRunning, 0, null), null, null, null)));
+        when(containers.stop("cb-svc-a")).thenAnswer(i -> { containerRunning = false; return Mono.empty(); });
+        when(containers.start("cb-svc-a")).thenAnswer(i -> { containerRunning = true; return Mono.empty(); });
         when(repo.findAll()).thenReturn(List.of(svc));
         when(repo.findById("svc-a")).thenReturn(Optional.of(svc));
         ComposeGenerator compose = mock(ComposeGenerator.class);
         when(compose.projectNetworkName("proj-1")).thenReturn("project-proj-1");
         when(compose.resolveContainerName(svc)).thenReturn("cb-svc-a");
-        return new TenantIsolationGuard(repo, verifier, edge, portainer, compose, notifications, tx);
+        return new TenantIsolationGuard(repo, verifier, edge, containers, networks, compose, notifications, tx);
     }
 
     @Test
@@ -84,10 +89,10 @@ class TenantIsolationGuardTest {
         containerRunning = false; // on-failure policy: not started by the daemon
         when(verifier.verify("project-proj-1")).thenReturn(new Outcome(Result.UNVERIFIED, "probe failed"));
         g.check();
-        verify(portainer, never()).startContainer("cb-svc-a");
+        verify(containers, never()).start("cb-svc-a");
         when(verifier.verify("project-proj-1")).thenReturn(new Outcome(Result.EXPOSED, "rules missing"));
         g.check();
-        verify(portainer, never()).startContainer("cb-svc-a");
+        verify(containers, never()).start("cb-svc-a");
         when(verifier.verify("project-proj-1")).thenReturn(new Outcome(Result.PROTECTED, "ok"));
         g.check();
         assertTrue(containerRunning);
@@ -110,7 +115,7 @@ class TenantIsolationGuardTest {
         when(verifier.verify("project-proj-1")).thenReturn(new Outcome(Result.UNVERIFIED, "portainer down"));
         g.check();
         assertTrue(containerRunning);
-        verify(portainer, never()).stopContainer("cb-svc-a");
+        verify(containers, never()).stop("cb-svc-a");
     }
 
     @Test
@@ -120,6 +125,6 @@ class TenantIsolationGuardTest {
         containerRunning = false;
         when(verifier.verify("project-proj-1")).thenReturn(new Outcome(Result.PROTECTED, "ok"));
         g.check();
-        verify(portainer, never()).startContainer("cb-svc-a");
+        verify(containers, never()).start("cb-svc-a");
     }
 }

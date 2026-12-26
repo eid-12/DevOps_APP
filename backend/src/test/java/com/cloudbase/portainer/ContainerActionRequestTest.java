@@ -33,7 +33,7 @@ class ContainerActionRequestTest {
         if (server != null) server.stop(0);
     }
 
-    private PortainerClient client() throws IOException {
+    private ContainerClient client() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", ex -> {
             String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
@@ -47,15 +47,16 @@ class ContainerActionRequestTest {
         when(settings.get(PlatformSettingsService.PORTAINER_URL)).thenReturn("http://127.0.0.1:" + server.getAddress().getPort());
         when(settings.get(PlatformSettingsService.PORTAINER_API_KEY)).thenReturn("synthetic");
         when(settings.getInt(eq(PlatformSettingsService.PORTAINER_ENDPOINT_ID), anyInt())).thenReturn(1);
-        return new PortainerClient(settings, WebClient.builder());
+        PortainerConnection portainer = new PortainerConnection(settings, WebClient.builder());
+        return new ContainerClient(portainer, new ImageClient(portainer));
     }
 
     @Test
     void startStopAndRestartSendASizedJsonBody() throws IOException {
-        PortainerClient c = client();
-        c.startContainer("cb-svc-a").block();
-        c.stopContainer("cb-svc-a").block();
-        c.restartContainer("cb-svc-a").block();
+        ContainerClient c = client();
+        c.start("cb-svc-a").block();
+        c.stop("cb-svc-a").block();
+        c.restart("cb-svc-a").block();
         assertEquals(List.of("start te=null len=2 body={}", "stop te=null len=2 body={}", "restart te=null len=2 body={}"), seen);
     }
 }

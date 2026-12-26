@@ -1,5 +1,9 @@
 package com.cloudbase.service;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -45,7 +49,7 @@ public final class ComposeInputValidator {
     private static final Pattern DOTTED_QUAD = Pattern.compile(
             "^(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}$");
     private static final Pattern TOP_LEVEL_DOMAIN = Pattern.compile("^[a-z]{2,63}$");
-    private static final java.util.List<String> INTERNAL_SUFFIXES = java.util.List.of(
+    private static final List<String> INTERNAL_SUFFIXES = List.of(
             "localhost", "local", "localdomain", "internal", "intranet", "lan", "home", "corp", "arpa", "test",
             "invalid", "example");
     private static final String PRIVATE_REGISTRY =
@@ -61,7 +65,7 @@ public final class ComposeInputValidator {
         String first = image.substring(0, slash);
         if (!first.contains(".") && !first.contains(":") && !first.equals("localhost")) return null;
         int colon = first.indexOf(':');
-        return (colon >= 0 ? first.substring(0, colon) : first).toLowerCase(java.util.Locale.ROOT);
+        return (colon >= 0 ? first.substring(0, colon) : first).toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -85,7 +89,7 @@ public final class ComposeInputValidator {
     /** Resolves names to addresses; the default is the system resolver. Replaceable in tests. */
     @FunctionalInterface
     public interface Resolver {
-        java.net.InetAddress[] resolve(String host) throws java.net.UnknownHostException;
+        InetAddress[] resolve(String host) throws UnknownHostException;
     }
 
     /**
@@ -103,21 +107,21 @@ public final class ComposeInputValidator {
         }
         if (host == null || DOTTED_QUAD.matcher(host).matches()) return null;
         try {
-            for (java.net.InetAddress address : resolver.resolve(host)) {
+            for (InetAddress address : resolver.resolve(host)) {
                 if (!isPublicAddress(address)) return PRIVATE_REGISTRY;
             }
-        } catch (java.net.UnknownHostException e) {
+        } catch (UnknownHostException e) {
             return null;
         }
         return null;
     }
 
     public static String privateRegistryProblem(String image) {
-        return privateRegistryProblem(image, java.net.InetAddress::getAllByName);
+        return privateRegistryProblem(image, InetAddress::getAllByName);
     }
 
     /** False for loopback, private, link-local, carrier-grade NAT, multicast and other reserved ranges. */
-    static boolean isPublicAddress(java.net.InetAddress address) {
+    static boolean isPublicAddress(InetAddress address) {
         if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
                 || address.isSiteLocalAddress() || address.isMulticastAddress()) {
             return false;
@@ -134,10 +138,10 @@ public final class ComposeInputValidator {
         return (b[0] & 0xfe) != 0xfc;                         // IPv6 unique local fc00::/7
     }
 
-    private static java.net.InetAddress literal(String dottedQuad) {
+    private static InetAddress literal(String dottedQuad) {
         try {
-            return java.net.InetAddress.getByName(dottedQuad); // a numeric literal: no lookup is made
-        } catch (java.net.UnknownHostException e) {
+            return InetAddress.getByName(dottedQuad); // a numeric literal: no lookup is made
+        } catch (UnknownHostException e) {
             throw new IllegalArgumentException(PRIVATE_REGISTRY);
         }
     }

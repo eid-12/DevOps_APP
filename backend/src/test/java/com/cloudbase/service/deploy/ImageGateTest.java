@@ -3,7 +3,7 @@ package com.cloudbase.service.deploy;
 import com.cloudbase.entity.ProjectEntity;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.UserEntity;
-import com.cloudbase.portainer.PortainerClient;
+import com.cloudbase.portainer.ImageClient;
 import com.cloudbase.repository.UserRepository;
 import com.cloudbase.model.ServiceSourceType;
 import org.junit.jupiter.api.Test;
@@ -25,9 +25,9 @@ import static org.mockito.Mockito.when;
 /** The GHCR pull is the per-deploy access check: owner credential only, fail closed otherwise. */
 class ImageGateTest {
 
-    private final PortainerClient portainer = mock(PortainerClient.class);
+    private final ImageClient registry = mock(ImageClient.class);
     private final UserRepository users = mock(UserRepository.class);
-    private final ImageGate gate = new ImageGate(portainer, users, WebClient.builder());
+    private final ImageGate gate = new ImageGate(registry, users, WebClient.builder());
 
     private String refusal() {
         return assertThrows(DeployRefusedException.class, () -> gate.pullWithOwnersAccess(ghcrService(), null)).getMessage();
@@ -54,11 +54,11 @@ class ImageGateTest {
     @Test
     void pullsWithTheOwnersOwnCredential() {
         owner("read:user repo user:email workflow read:packages");
-        when(portainer.hasRegistryFor("ghcr.io")).thenReturn(Mono.just(false));
-        when(portainer.pullImageWithAuth("ghcr.io/tenant/app", "abc1234", "tenant", "owner-token", "ghcr.io")).thenReturn(Mono.empty());
+        when(registry.hasRegistryFor("ghcr.io")).thenReturn(Mono.just(false));
+        when(registry.pullWithCredential("ghcr.io/tenant/app", "abc1234", "tenant", "owner-token", "ghcr.io")).thenReturn(Mono.empty());
 
         gate.pullWithOwnersAccess(ghcrService(), null);
-        verify(portainer).pullImageWithAuth("ghcr.io/tenant/app", "abc1234", "tenant", "owner-token", "ghcr.io");
+        verify(registry).pullWithCredential("ghcr.io/tenant/app", "abc1234", "tenant", "owner-token", "ghcr.io");
     }
 
     @Test
@@ -66,22 +66,22 @@ class ImageGateTest {
         owner("read:user repo user:email workflow");
         String reason = refusal();
         assertTrue(reason.contains("read:packages"), reason);
-        verify(portainer, never()).pullImageWithAuth(anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(registry, never()).pullWithCredential(anyString(), anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
     void failsClosedWhenPortainerHoldsASharedGhcrCredential() {
         owner("repo read:packages");
-        when(portainer.hasRegistryFor("ghcr.io")).thenReturn(Mono.just(true));
+        when(registry.hasRegistryFor("ghcr.io")).thenReturn(Mono.just(true));
         refusal();
-        verify(portainer, never()).pullImageWithAuth(anyString(), anyString(), anyString(), anyString(), anyString());
+        verify(registry, never()).pullWithCredential(anyString(), anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
     void aFailedPullBlocksTheDeploy() {
         owner("repo read:packages");
-        when(portainer.hasRegistryFor("ghcr.io")).thenReturn(Mono.just(false));
-        when(portainer.pullImageWithAuth(anyString(), anyString(), anyString(), anyString(), anyString()))
+        when(registry.hasRegistryFor("ghcr.io")).thenReturn(Mono.just(false));
+        when(registry.pullWithCredential(anyString(), anyString(), anyString(), anyString(), anyString()))
                 .thenReturn(Mono.error(new IllegalStateException("denied")));
         String reason = refusal();
         assertTrue(reason.contains("denied"), reason);

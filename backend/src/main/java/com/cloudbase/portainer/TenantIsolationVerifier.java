@@ -9,6 +9,7 @@ import reactor.core.publisher.Mono;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -33,16 +34,19 @@ public class TenantIsolationVerifier {
     static final String CANARY_NETWORK = "cloudbase-canary";
     private static final Duration PROBE_DEADLINE = Duration.ofSeconds(25);
 
-    private final PortainerClient portainer;
+    private final ContainerClient containers;
+    private final NetworkClient networks;
     private final EdgeRouter edge;
     private final boolean enabled;
 
     public TenantIsolationVerifier(
-            PortainerClient portainer,
+            ContainerClient containers,
+            NetworkClient networks,
             EdgeRouter edge,
             @Value("${cloudbase.isolation.verify:true}") boolean enabled
     ) {
-        this.portainer = portainer;
+        this.containers = containers;
+        this.networks = networks;
         this.edge = edge;
         this.enabled = enabled;
     }
@@ -81,13 +85,13 @@ public class TenantIsolationVerifier {
 
     /** Canary container with a published port on its own network; returns its address there. */
     private Mono<String> ensureCanary() {
-        return portainer.ensureNetwork(CANARY_NETWORK, Map.of("cloudbase.role", "isolation-canary"))
-                .then(portainer.findContainer(CANARY).map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty()))
+        return networks.ensure(CANARY_NETWORK, Map.of("cloudbase.role", "isolation-canary"))
+                .then(containers.find(CANARY).map(Optional::of).defaultIfEmpty(Optional.empty()))
                 .flatMap(existing -> {
-                    if (existing.isPresent() && running(existing.get())) {
+                    if (existing.isPresent() && existing.get().isRunning()) {
                         return Mono.just(existing.get());
                     }
-                    Mono<Void> fresh = existing.isPresent() ? portainer.removeContainer(CANARY) : Mono.empty();
+                    Mono<Void> fresh = existing.isPresent() ? containers.remove(CANARY) : Mono.empty();
                     Map<String, Object> body = Map.of(
                             "Image", EdgeRouter.imageRef(),
                             "ExposedPorts", Map.of("80/tcp", Map.of()),
@@ -99,10 +103,10 @@ public class TenantIsolationVerifier {
                                     "RestartPolicy", Map.of("Name", "unless-stopped"),
                                     "SecurityOpt", List.of("no-new-privileges:true"),
                                     "Memory", 32L * 1024 * 1024));
-                    return fresh.then(portainer.createAndStart(CANARY, EdgeRouter.IMAGE, EdgeRouter.TAG, body))
-                            .then(portainer.findContainer(CANARY));
+                    return fresh.then(containers.createAndStart(CANARY, EdgeRouter.IMAGE, EdgeRouter.TAG, body))
+                            .then(containers.find(CANARY));
                 })
-                .map(c -> address(c, CANARY_NETWORK));
+                .mapNotNull(canary -> canary.addressOn(CANARY_NETWORK));
     }
 
     private String probe(String projectNetwork, String canaryIp) {
@@ -118,32 +122,19 @@ public class TenantIsolationVerifier {
                         "SecurityOpt", List.of("no-new-privileges:true"),
                         "Memory", 32L * 1024 * 1024));
         try {
-            portainer.createAndStart(name, EdgeRouter.IMAGE, EdgeRouter.TAG, body).block(PROBE_DEADLINE);
+            containers.createAndStart(name, EdgeRouter.IMAGE, EdgeRouter.TAG, body).block(PROBE_DEADLINE);
             long deadline = System.nanoTime() + PROBE_DEADLINE.toNanos();
             while (System.nanoTime() < deadline) {
-                Map<String, Object> c = portainer.findContainer(name).block(Duration.ofSeconds(10));
-                if (c != null && !running(c)) {
-                    return portainer.getContainerLogs(name, 20).block(Duration.ofSeconds(10));
+                ContainerDetails c = containers.find(name).block(Duration.ofSeconds(10));
+                if (c != null && !c.isRunning()) {
+                    return containers.logs(name, 20).block(Duration.ofSeconds(10));
                 }
                 sleep(500);
             }
             throw new IllegalStateException("probe did not finish in " + PROBE_DEADLINE.toSeconds() + " s");
         } finally {
-            portainer.removeContainer(name).onErrorResume(e -> Mono.empty()).block(Duration.ofSeconds(10));
+            containers.remove(name).onErrorResume(e -> Mono.empty()).block(Duration.ofSeconds(10));
         }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static String address(Map<String, Object> container, String network) {
-        if (container.get("NetworkSettings") instanceof Map<?, ?> ns && ns.get("Networks") instanceof Map<?, ?> nets
-                && nets.get(network) instanceof Map<?, ?> n && n.get("IPAddress") != null) {
-            return String.valueOf(n.get("IPAddress"));
-        }
-        return null;
-    }
-
-    private static boolean running(Map<String, Object> container) {
-        return container.get("State") instanceof Map<?, ?> s && Boolean.TRUE.equals(s.get("Running"));
     }
 
     private static void sleep(long ms) {

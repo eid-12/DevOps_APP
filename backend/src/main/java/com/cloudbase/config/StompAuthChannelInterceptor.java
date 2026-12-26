@@ -1,9 +1,11 @@
 package com.cloudbase.config;
 
+import com.cloudbase.entity.ProjectEntity;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.UserEntity;
 import com.cloudbase.model.UserRole;
 import com.cloudbase.model.AccountStatus;
+import com.cloudbase.repository.ProjectRepository;
 import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.repository.UserRepository;
 import com.cloudbase.security.JwtService;
@@ -16,13 +18,17 @@ import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 
 import java.security.Principal;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -41,15 +47,15 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final ServiceRepository serviceRepository;
-    private final com.cloudbase.repository.ProjectRepository projectRepository;
+    private final ProjectRepository projectRepository;
     /** Session id -> authentication from CONNECT; the broker's outbound messages carry only the session id. */
-    private final java.util.Map<String, UsernamePasswordAuthenticationToken> sessions = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, UsernamePasswordAuthenticationToken> sessions = new ConcurrentHashMap<>();
 
     public StompAuthChannelInterceptor(
             JwtService jwtService,
             UserRepository userRepository,
             ServiceRepository serviceRepository,
-            com.cloudbase.repository.ProjectRepository projectRepository
+            ProjectRepository projectRepository
     ) {
         this.jwtService = jwtService;
         this.userRepository = userRepository;
@@ -98,7 +104,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     }
 
     /** What a session was granted at CONNECT: rechecked on every delivery. */
-    private record SessionGrant(java.util.Date expires, Claims claims) {}
+    private record SessionGrant(Date expires, Claims claims) {}
 
     private Claims authenticate(StompHeaderAccessor accessor) {
         String token = sessionToken(accessor);
@@ -144,7 +150,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     private void authorizeDestination(Principal principal, String destination) {
         if (!(principal instanceof UsernamePasswordAuthenticationToken auth)
                 || !(auth.getPrincipal() instanceof UserEntity connectedUser)
-                || !(auth.getDetails() instanceof SessionGrant grant) || !grant.expires().after(new java.util.Date())) {
+                || !(auth.getDetails() instanceof SessionGrant grant) || !grant.expires().after(new Date())) {
             throw new IllegalArgumentException("WebSocket authentication required");
         }
         UserEntity user = currentUser(connectedUser.getId());
@@ -168,7 +174,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         }
         String ownerId;
         if ("services".equals(match.group(1))) {
-            ownerId = projectRepository.findById(id).map(com.cloudbase.entity.ProjectEntity::getOwnerId).orElse(null);
+            ownerId = projectRepository.findById(id).map(ProjectEntity::getOwnerId).orElse(null);
         } else {
             ServiceEntity service = serviceRepository.findByIdWithProject(id).orElse(null);
             ownerId = service == null || service.getProject() == null ? null : service.getProject().getOwnerId();
@@ -199,7 +205,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             StompHeaderAccessor error = StompHeaderAccessor.create(StompCommand.ERROR);
             error.setSessionId(accessor.getSessionId());
             error.setMessage("Session is no longer authorized");
-            return org.springframework.messaging.support.MessageBuilder.createMessage(new byte[0], error.getMessageHeaders());
+            return MessageBuilder.createMessage(new byte[0], error.getMessageHeaders());
         }
     }
 

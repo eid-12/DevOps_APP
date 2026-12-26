@@ -1,33 +1,34 @@
 import { Routes } from '@angular/router';
-import { authenticatedGuard } from '../../core/auth.guard';
+import { authenticatedGuard } from '@core/auth.guard';
 
-/** Developer project canvas + service detail pages */
-export const PROJECTS_ROUTES: Routes = [
+/** The list of projects. */
+export const DASHBOARD_ROUTES: Routes = [
   {
     path: '',
-    pathMatch: 'full',
-    redirectTo: '/dashboard'
-  },
-  {
-    // Must be before :projectId so /projects/new is not treated as an id
-    path: 'new',
-    pathMatch: 'full',
-    redirectTo: '/dashboard?create=1'
-  },
+    title: 'Dashboard · CloudBase',
+    canActivate: [authenticatedGuard],
+    data: { preload: true },
+    loadComponent: () => import('./list/projects-page.component').then(m => m.ProjectsPageComponent)
+  }
+];
+
+/** A project and its services. The list of projects is the dashboard. */
+export const PROJECTS_ROUTES: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: '/dashboard' },
+  // Before :projectId, so that "new" is not taken for an id.
+  { path: 'new', pathMatch: 'full', redirectTo: '/dashboard?create=1' },
   {
     path: ':projectId',
     title: 'Project · CloudBase',
     canActivate: [authenticatedGuard],
     data: { preload: true },
-    loadComponent: () =>
-      import('../../pages/project-detail-page.component').then(m => m.ProjectDetailPageComponent)
+    loadComponent: () => import('./project/project-page.component').then(m => m.ProjectPageComponent)
   },
   {
     path: ':projectId/services/:serviceId',
     title: 'Service · CloudBase',
     canActivate: [authenticatedGuard],
     data: { preload: true },
-    loadComponent: () =>
-      import('../../pages/service-detail-page.component').then(m => m.ServiceDetailPageComponent)
+    loadComponent: () => import('@features/service/service-page.component').then(m => m.ServicePageComponent)
   }
 ];

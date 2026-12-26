@@ -17,6 +17,7 @@ services:
       resources:
         limits:
           memory: 256M
+          cpus: '0.25'
           pids: '512'
     security_opt:
       - no-new-privileges:true

@@ -1,10 +1,13 @@
 package com.cloudbase.security;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.io.ByteArrayOutputStream;
 import java.net.URLEncoder;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -37,7 +40,7 @@ public class TwoFactorService {
     private final TokenCipher cipher;
     private final Clock clock;
 
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public TwoFactorService(TokenCipher cipher) {
         this(cipher, Clock.systemUTC());
     }
@@ -136,7 +139,7 @@ public class TwoFactorService {
         try {
             Mac mac = Mac.getInstance("HmacSHA1");
             mac.init(new SecretKeySpec(key, "HmacSHA1"));
-            byte[] h = mac.doFinal(java.nio.ByteBuffer.allocate(8).putLong(counter).array());
+            byte[] h = mac.doFinal(ByteBuffer.allocate(8).putLong(counter).array());
             int o = h[h.length - 1] & 0x0f;
             int bin = ((h[o] & 0x7f) << 24) | ((h[o + 1] & 0xff) << 16) | ((h[o + 2] & 0xff) << 8) | (h[o + 3] & 0xff);
             return String.format("%0" + DIGITS + "d", bin % 1_000_000);
@@ -162,7 +165,7 @@ public class TwoFactorService {
 
     static byte[] unbase32(String text) {
         String s = text.toUpperCase(Locale.ROOT).replaceAll("[\\s=]", "");
-        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
         int buffer = 0, bits = 0;
         for (char c : s.toCharArray()) {
             int v = BASE32.indexOf(c);

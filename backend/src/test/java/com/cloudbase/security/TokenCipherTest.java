@@ -2,6 +2,8 @@ package com.cloudbase.security;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Base64;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -36,11 +38,11 @@ class TokenCipherTest {
         assertNull(new TokenCipher(SECRET + "-rotated").decrypt(stored));
         // Flip one bit of the sealed bytes (always a real change; editing a Base64 character could leave it unchanged
         // about one run in sixteen, which made this test flaky).
-        byte[] raw = java.util.Base64.getDecoder().decode(stored.substring(TokenCipher.PREFIX.length()));
+        byte[] raw = Base64.getDecoder().decode(stored.substring(TokenCipher.PREFIX.length()));
         for (int i = 0; i < raw.length; i++) {
             byte[] copy = raw.clone();
             copy[i] ^= 0x01;
-            String tampered = TokenCipher.PREFIX + java.util.Base64.getEncoder().encodeToString(copy);
+            String tampered = TokenCipher.PREFIX + Base64.getEncoder().encodeToString(copy);
             assertNull(cipher.decrypt(tampered), "byte " + i);
         }
     }

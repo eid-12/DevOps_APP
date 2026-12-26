@@ -48,8 +48,6 @@ services:
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       GITHUB_REDIRECT_URI: ${GITHUB_REDIRECT_URI:-https://www.cloudbase.website/auth/github/callback}
-      GITHUB_SUCCESS_REDIRECT: ${GITHUB_SUCCESS_REDIRECT:-https://www.cloudbase.website/account?github=connected}
-      GITHUB_FAILURE_REDIRECT: ${GITHUB_FAILURE_REDIRECT:-https://www.cloudbase.website/account?github=error}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:?Set GITHUB_WEBHOOK_SECRET}
       CLOUDBASE_BASE_DOMAIN: ${CLOUDBASE_BASE_DOMAIN:-cloudbase.website}
       CLOUDBASE_DOCKER_NETWORK: ${CLOUDBASE_DOCKER_NETWORK:-cloudbase}

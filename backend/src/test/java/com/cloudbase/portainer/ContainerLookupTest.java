@@ -35,7 +35,7 @@ class ContainerLookupTest {
     }
 
     /** The engine answers with a near-miss name first: the client must not take it. */
-    private PortainerClient client(String responseJson) throws IOException {
+    private ContainerClient client(String responseJson) throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", ex -> {
             String raw = ex.getRequestURI().getRawQuery();
@@ -51,20 +51,21 @@ class ContainerLookupTest {
         when(settings.get(PlatformSettingsService.PORTAINER_URL)).thenReturn("http://127.0.0.1:" + server.getAddress().getPort());
         when(settings.get(PlatformSettingsService.PORTAINER_API_KEY)).thenReturn("synthetic");
         when(settings.getInt(eq(PlatformSettingsService.PORTAINER_ENDPOINT_ID), anyInt())).thenReturn(1);
-        return new PortainerClient(settings, WebClient.builder());
+        PortainerConnection portainer = new PortainerConnection(settings, WebClient.builder());
+        return new ContainerClient(portainer, new ImageClient(portainer));
     }
 
     @Test
     void asksForTheExactNameAndOnlyAcceptsAnExactMatch() throws IOException {
-        PortainerClient c = client("[{\"Id\":\"other\",\"Names\":[\"/cb-svc-a1b2c3d4-x\"]},"
+        ContainerClient c = client("[{\"Id\":\"other\",\"Names\":[\"/cb-svc-a1b2c3d4-x\"]},"
                 + "{\"Id\":\"mine\",\"Names\":[\"/cb-svc-a1b2c3d4\"]}]");
-        assertEquals("mine", c.findContainerIdByName("cb-svc-a1b2c3d4").block());
+        assertEquals("mine", c.findId("cb-svc-a1b2c3d4").block());
         assertEquals(List.of("all=true&filters={\"name\":[\"^/cb-svc-a1b2c3d4$\"]}"), queries);
     }
 
     @Test
     void anEngineThatIgnoresTheFilterStillCannotHandBackAnotherTenantsContainer() throws IOException {
-        PortainerClient c = client("[{\"Id\":\"other\",\"Names\":[\"/cb-svc-zzzz\"]}]");
-        assertNull(c.findContainerIdByName("cb-svc-a1b2c3d4").block());
+        ContainerClient c = client("[{\"Id\":\"other\",\"Names\":[\"/cb-svc-zzzz\"]}]");
+        assertNull(c.findId("cb-svc-a1b2c3d4").block());
     }
 }

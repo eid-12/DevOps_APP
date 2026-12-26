@@ -1,11 +1,12 @@
 package com.cloudbase.service.deploy;
 
+import com.cloudbase.dto.WebhookResponse;
 import com.cloudbase.entity.DeploymentEntity;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.model.ServiceSourceType;
 import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.security.WebhookReplayGuard;
-import com.cloudbase.service.CiBootstrapService;
+import com.cloudbase.service.ci.CiBootstrapService;
 import com.cloudbase.service.PlatformSettingsService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,7 +54,7 @@ class GitHubWebhookServiceTest {
                 "repositoryUrl", repository, "branch", branch, CiBootstrapService.REPO_ACCESS_VERIFIED, verified)).build();
     }
 
-    private GitHubWebhookService.Result deliver(String action, String conclusion) throws Exception {
+    private WebhookResponse deliver(String action, String conclusion) throws Exception {
         byte[] body = ("{\"action\":\"" + action + "\",\"repository\":{\"clone_url\":\"https://github.com/Acme/Shop.git\"},"
                 + "\"workflow_run\":{\"id\":1,\"name\":\"CloudBase Deploy\",\"head_branch\":\"main\",\"head_sha\":\"" + SHA
                 + "\",\"conclusion\":\"" + conclusion + "\",\"html_url\":\"https://github.com/Acme/Shop/actions/runs/1\"}}")
@@ -74,11 +75,11 @@ class GitHubWebhookServiceTest {
                 service("healthy", "https://github.com/acme/shop", "main", true)));
         when(deployments.deployBuiltCommit("suspended", SHA, "0123456")).thenThrow(new IllegalStateException("blocked"));
 
-        GitHubWebhookService.Result result = deliver("completed", "success");
+        WebhookResponse result = deliver("completed", "success");
 
         verify(deployments).deployBuiltCommit("healthy", SHA, "0123456");
-        assertEquals(1, result.body().get("triggered"));
-        assertEquals(1, result.body().get("failed"));
+        assertEquals(1, result.triggered());
+        assertEquals(1, result.failed());
     }
 
     @Test
@@ -87,7 +88,7 @@ class GitHubWebhookServiceTest {
                 service("unverified", "https://github.com/acme/shop", "main", false),
                 service("other-branch", "https://github.com/acme/shop", "dev", true),
                 service("other-repo", "https://github.com/acme/shop2", "main", true)));
-        assertEquals(0, deliver("completed", "success").body().get("triggered"));
+        assertEquals(0, deliver("completed", "success").triggered());
         verifyNoInteractions(deployments);
     }
 
@@ -115,7 +116,7 @@ class GitHubWebhookServiceTest {
     @Test
     void aPlainPushWaitsForItsBuild() throws Exception {
         byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
-        assertFalse(webhooks.handle(body, sign(body, SECRET), "push").accepted());
+        assertEquals(true, webhooks.handle(body, sign(body, SECRET), "push").ignored());
         verifyNoInteractions(services, deployments);
     }
 

@@ -1,5 +1,7 @@
 package com.cloudbase.service;
 
+import com.cloudbase.dto.RuntimeDtos.MetricPoint;
+import com.cloudbase.dto.RuntimeDtos.ResourceUsage;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.ServiceMetricEntity;
 import com.cloudbase.model.ServiceStatus;
@@ -13,11 +15,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.stream.IntStream;
 
 /**
  * Persists CPU/RAM samples so Metrics charts survive beyond the current browser session
@@ -46,38 +46,35 @@ public class ServiceMetricsService {
     }
 
     @Transactional
-    public void recordSample(String serviceId, Map<String, Object> live) {
-        if (serviceId == null || live == null || !Boolean.TRUE.equals(live.get("available"))) {
-            return;
-        }
-        ServiceMetricEntity row = ServiceMetricEntity.builder()
+    public void record(String serviceId, ResourceUsage usage) {
+        metricRepository.save(ServiceMetricEntity.builder()
                 .serviceId(serviceId)
                 .recordedAt(Instant.now())
-                .cpuPercent(asDouble(live.get("cpuPercent")))
-                .memoryUsageMb(asDouble(live.get("memoryUsageMb")))
-                .memoryLimitMb(asDouble(live.get("memoryLimitMb")))
-                .memoryPercent(asDouble(live.get("memoryPercent")))
-                .build();
-        metricRepository.save(row);
+                .cpuPercent(usage.cpuPercent())
+                .memoryUsageMb(usage.memoryUsageMb())
+                .memoryLimitMb(usage.memoryLimitMb())
+                .memoryPercent(usage.memoryPercent())
+                .build());
     }
 
-    public List<Map<String, Object>> history(String serviceId, String range) {
+    public List<MetricPoint> history(String serviceId, String range) {
         Instant since = Instant.now().minus(rangeToDuration(range));
         List<ServiceMetricEntity> rows = metricRepository
                 .findByServiceIdAndRecordedAtGreaterThanEqualOrderByRecordedAtAsc(serviceId, since);
-        return downsample(rows, MAX_CHART_POINTS);
+        return thinOut(rows, MAX_CHART_POINTS).stream()
+                .map(row -> new MetricPoint(row.getRecordedAt().toEpochMilli(), row.getCpuPercent(),
+                        row.getMemoryUsageMb(), row.getMemoryLimitMb(), row.getMemoryPercent()))
+                .toList();
     }
 
-    /** Poll RUNNING services every minute so history fills even if nobody has Metrics open. */
+    /** Reads every running service each minute, so the charts fill up even when nobody has them open. */
     @Scheduled(fixedDelayString = "${cloudbase.metrics.poll-ms:60000}", initialDelayString = "45000")
     public void collectRunningServices() {
-        List<ServiceEntity> running = serviceRepository.findByStatus(ServiceStatus.RUNNING);
-        for (ServiceEntity service : running) {
+        for (ServiceEntity service : serviceRepository.findByStatus(ServiceStatus.RUNNING)) {
             try {
-                Map<String, Object> live = containerRuntime.fetchMetrics(service);
-                recordSample(service.getId(), live);
-            } catch (Exception e) {
-                log.debug("metrics collect skip {}: {}", service.getId(), e.toString());
+                containerRuntime.usage(service).ifPresent(usage -> record(service.getId(), usage));
+            } catch (RuntimeException e) {
+                log.debug("No metrics sample for {}: {}", service.getId(), e.toString());
             }
         }
     }
@@ -103,47 +100,12 @@ public class ServiceMetricsService {
         };
     }
 
-    private static List<Map<String, Object>> downsample(List<ServiceMetricEntity> rows, int maxPoints) {
-        if (rows.isEmpty()) {
-            return List.of();
+    /** At most {@code max} rows, evenly spread, always with the first and the last. */
+    private static <T> List<T> thinOut(List<T> rows, int max) {
+        if (rows.size() <= max) {
+            return rows;
         }
-        if (rows.size() <= maxPoints) {
-            List<Map<String, Object>> out = new ArrayList<>(rows.size());
-            for (ServiceMetricEntity row : rows) {
-                out.add(toMap(row));
-            }
-            return out;
-        }
-        double step = (rows.size() - 1.0) / (maxPoints - 1.0);
-        List<Map<String, Object>> out = new ArrayList<>(maxPoints);
-        for (int i = 0; i < maxPoints; i++) {
-            int idx = (int) Math.round(i * step);
-            out.add(toMap(rows.get(Math.min(idx, rows.size() - 1))));
-        }
-        return out;
-    }
-
-    private static Map<String, Object> toMap(ServiceMetricEntity row) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("t", row.getRecordedAt() != null ? row.getRecordedAt().toEpochMilli() : Instant.now().toEpochMilli());
-        m.put("cpuPercent", row.getCpuPercent());
-        m.put("memoryUsageMb", row.getMemoryUsageMb());
-        m.put("memoryLimitMb", row.getMemoryLimitMb());
-        m.put("memoryPercent", row.getMemoryPercent());
-        return m;
-    }
-
-    private static double asDouble(Object v) {
-        if (v instanceof Number n) {
-            return n.doubleValue();
-        }
-        if (v == null) {
-            return 0;
-        }
-        try {
-            return Double.parseDouble(String.valueOf(v));
-        } catch (NumberFormatException e) {
-            return 0;
-        }
+        double step = (rows.size() - 1.0) / (max - 1.0);
+        return IntStream.range(0, max).mapToObj(i -> rows.get((int) Math.round(i * step))).toList();
     }
 }

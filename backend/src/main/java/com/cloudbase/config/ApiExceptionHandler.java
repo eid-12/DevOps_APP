@@ -1,5 +1,6 @@
 package com.cloudbase.config;
 
+import com.cloudbase.dto.ApiError;
 import com.cloudbase.github.GitHubOAuthException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,9 +18,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -32,21 +30,17 @@ public class ApiExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     @ExceptionHandler(GitHubOAuthException.class)
-    public ResponseEntity<Map<String, Object>> handleGitHubOAuth(GitHubOAuthException ex) {
+    public ResponseEntity<ApiError> handleGitHubOAuth(GitHubOAuthException ex) {
         if (ex.getStatus().is5xxServerError()) {
             log.warn("GitHub OAuth error [{}]: {}", ex.getErrorCode(), ex.getMessage());
         } else {
             log.info("GitHub OAuth client error [{}]: {}", ex.getErrorCode(), ex.getMessage());
         }
-        return ResponseEntity.status(ex.getStatus()).body(errorBody(
-                ex.getStatus().value(),
-                ex.getErrorCode(),
-                ex.getMessage()
-        ));
+        return ResponseEntity.status(ex.getStatus()).body(ApiError.of(ex.getStatus(), ex.getErrorCode(), ex.getMessage()));
     }
 
     @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<Map<String, Object>> handleResponseStatus(ResponseStatusException ex) {
+    public ResponseEntity<ApiError> handleResponseStatus(ResponseStatusException ex) {
         HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
         if (status == null) {
             status = HttpStatus.INTERNAL_SERVER_ERROR;
@@ -62,41 +56,27 @@ public class ApiExceptionHandler {
                 message = status.getReasonPhrase();
             }
         }
-        return ResponseEntity.status(status).body(errorBody(
-                status.value(),
-                status.name().toLowerCase(),
-                message
-        ));
+        return ResponseEntity.status(status).body(ApiError.of(status, message));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException ex) {
+    public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex) {
         String details = ex.getBindingResult().getFieldErrors().stream()
                 .map(e -> e.getField() + ": " + e.getDefaultMessage())
                 .collect(Collectors.joining("; "));
-        return ResponseEntity.badRequest().body(errorBody(
-                HttpStatus.BAD_REQUEST.value(),
-                "validation_error",
-                details.isBlank() ? "Validation failed" : details
-        ));
+        return ResponseEntity.badRequest().body(ApiError.of(HttpStatus.BAD_REQUEST, "validation_error",
+                details.isBlank() ? "Validation failed" : details));
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
-    public ResponseEntity<Map<String, Object>> handleUnreadableRequest(Exception ex) {
-        return ResponseEntity.badRequest().body(errorBody(
-                HttpStatus.BAD_REQUEST.value(),
-                "bad_request",
-                "Malformed request"
-        ));
+    public ResponseEntity<ApiError> handleUnreadableRequest(Exception ex) {
+        return ResponseEntity.badRequest().body(ApiError.of(HttpStatus.BAD_REQUEST, "Malformed request"));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, Object>> handleIllegalArgument(IllegalArgumentException ex) {
-        return ResponseEntity.badRequest().body(errorBody(
-                HttpStatus.BAD_REQUEST.value(),
-                "bad_request",
-                clientSafeMessage(ex.getMessage())
-        ));
+    public ResponseEntity<ApiError> handleIllegalArgument(IllegalArgumentException ex) {
+        return ResponseEntity.badRequest().body(ApiError.of(HttpStatus.BAD_REQUEST,
+                clientSafeMessage(ex.getMessage())));
     }
 
     /**
@@ -115,54 +95,32 @@ public class ApiExceptionHandler {
     /** The database is down or all its connections are busy: worth a retry, unlike a 500. */
     @ExceptionHandler({DataAccessResourceFailureException.class, TransientDataAccessException.class,
             CannotCreateTransactionException.class})
-    public ResponseEntity<Map<String, Object>> handleDatabaseUnavailable(Exception ex) {
+    public ResponseEntity<ApiError> handleDatabaseUnavailable(Exception ex) {
         log.error("Database unavailable: {}", ex.getMessage());
-        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "10").body(errorBody(
-                HttpStatus.SERVICE_UNAVAILABLE.value(),
-                "service_unavailable",
-                "CloudBase is temporarily unavailable. Please try again in a moment."
-        ));
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).header("Retry-After", "10").body(ApiError.of(HttpStatus.SERVICE_UNAVAILABLE,
+                "CloudBase is temporarily unavailable. Please try again in a moment."));
     }
 
     /** Two requests raced for the same unique value; the database let one of them win. */
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, Object>> handleConflict(DataIntegrityViolationException ex) {
+    public ResponseEntity<ApiError> handleConflict(DataIntegrityViolationException ex) {
         log.warn("Conflicting write refused: {}", ex.getMostSpecificCause().getMessage());
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorBody(
-                HttpStatus.CONFLICT.value(),
-                "conflict",
-                "This was changed by another request at the same time. Reload and try again."
-        ));
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiError.of(HttpStatus.CONFLICT,
+                "This was changed by another request at the same time. Reload and try again."));
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, Object>> handleGeneric(Exception ex) {
+    public ResponseEntity<ApiError> handleGeneric(Exception ex) {
         // Spring MVC's own client errors (unknown route, wrong method, unsupported media type,
         // missing parameter, …) keep their 4xx status instead of becoming an opaque 500.
         if (ex instanceof ErrorResponse er) {
             HttpStatus status = HttpStatus.resolve(er.getStatusCode().value());
             if (status != null && status.is4xxClientError()) {
-                return ResponseEntity.status(status).body(errorBody(
-                        status.value(),
-                        status.name().toLowerCase(),
-                        status.getReasonPhrase()
-                ));
+                return ResponseEntity.status(status).body(ApiError.of(status, status.getReasonPhrase()));
             }
         }
         log.error("Unhandled error", ex);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorBody(
-                HttpStatus.INTERNAL_SERVER_ERROR.value(),
-                "internal_error",
-                "An unexpected error occurred"
-        ));
-    }
-
-    private static Map<String, Object> errorBody(int status, String error, String message) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("timestamp", Instant.now().toString());
-        body.put("status", status);
-        body.put("error", error);
-        body.put("message", message);
-        return body;
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiError.of(HttpStatus.INTERNAL_SERVER_ERROR, "internal_error",
+                "An unexpected error occurred"));
     }
 }

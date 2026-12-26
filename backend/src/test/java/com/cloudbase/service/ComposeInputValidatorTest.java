@@ -2,6 +2,8 @@ package com.cloudbase.service;
 
 import org.junit.jupiter.api.Test;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -42,19 +44,19 @@ class ComposeInputValidatorTest {
 
     @Test
     void publicNamesThatResolveInsideAreRefused() throws Exception {
-        java.net.InetAddress loopback = java.net.InetAddress.getByName("127.0.0.1");
-        java.net.InetAddress lan = java.net.InetAddress.getByName("192.168.0.10");
-        java.net.InetAddress ula = java.net.InetAddress.getByName("fd00::1");
-        java.net.InetAddress pub = java.net.InetAddress.getByName("140.82.112.33");
-        java.net.InetAddress pub6 = java.net.InetAddress.getByName("2606:4700::1");
+        InetAddress loopback = InetAddress.getByName("127.0.0.1");
+        InetAddress lan = InetAddress.getByName("192.168.0.10");
+        InetAddress ula = InetAddress.getByName("fd00::1");
+        InetAddress pub = InetAddress.getByName("140.82.112.33");
+        InetAddress pub6 = InetAddress.getByName("2606:4700::1");
 
-        assertNotNull(ComposeInputValidator.privateRegistryProblem("127.0.0.1.nip.io:9000/x", h -> new java.net.InetAddress[]{loopback}));
-        assertNotNull(ComposeInputValidator.privateRegistryProblem("evil.example.com/x", h -> new java.net.InetAddress[]{pub, lan}));
-        assertNotNull(ComposeInputValidator.privateRegistryProblem("evil.example.com/x", h -> new java.net.InetAddress[]{ula}));
-        assertNull(ComposeInputValidator.privateRegistryProblem("ghcr.io/org/app:v1", h -> new java.net.InetAddress[]{pub, pub6}));
+        assertNotNull(ComposeInputValidator.privateRegistryProblem("127.0.0.1.nip.io:9000/x", h -> new InetAddress[]{loopback}));
+        assertNotNull(ComposeInputValidator.privateRegistryProblem("evil.example.com/x", h -> new InetAddress[]{pub, lan}));
+        assertNotNull(ComposeInputValidator.privateRegistryProblem("evil.example.com/x", h -> new InetAddress[]{ula}));
+        assertNull(ComposeInputValidator.privateRegistryProblem("ghcr.io/org/app:v1", h -> new InetAddress[]{pub, pub6}));
         // Docker Hub and unresolvable names need no lookup verdict here.
         assertNull(ComposeInputValidator.privateRegistryProblem("nginx:1.27", h -> { throw new AssertionError("no lookup"); }));
-        assertNull(ComposeInputValidator.privateRegistryProblem("gone.example.org/x", h -> { throw new java.net.UnknownHostException(h); }));
+        assertNull(ComposeInputValidator.privateRegistryProblem("gone.example.org/x", h -> { throw new UnknownHostException(h); }));
         // Malformed references come back as problems, never as a lookup.
         assertNotNull(ComposeInputValidator.privateRegistryProblem("nginx\nprivileged: true", h -> { throw new AssertionError("no lookup"); }));
     }

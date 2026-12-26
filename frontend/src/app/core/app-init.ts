@@ -1,26 +1,13 @@
 import { inject } from '@angular/core';
-import { AuthService } from './auth.service';
-import { AppConfigService } from './app-config.service';
 import { firstValueFrom } from 'rxjs';
+import { AppConfigService } from './app-config.service';
+import { AuthService } from './auth.service';
 
-/**
- * Boots public app config + authenticated session before first navigation.
- */
-export function initializeAuthSession(): () => Promise<void> {
+/** Before the first page: reads the public configuration and checks the stored session with the API. */
+export function initializeApp(): () => Promise<void> {
   const auth = inject(AuthService);
-  const appConfig = inject(AppConfigService);
+  const config = inject(AppConfigService);
   return async () => {
-    await appConfig.load();
-    if (!auth.hasValidToken()) {
-      if (localStorage.getItem('cloudbase.token')) {
-        auth.logout();
-      }
-      return;
-    }
-    try {
-      await firstValueFrom(auth.ensureSession({ forceRefresh: true }));
-    } catch {
-      auth.logout();
-    }
+    await Promise.all([config.load(), auth.token() && firstValueFrom(auth.ensureSession({ fresh: true }))]);
   };
 }

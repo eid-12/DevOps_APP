@@ -2,6 +2,7 @@ package com.cloudbase.entity;
 
 import com.cloudbase.model.AccountStatus;
 import com.cloudbase.model.UserRole;
+import com.cloudbase.security.GitHubTokenConverter;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -62,7 +63,7 @@ public class UserEntity {
     private String githubScopes;
     /** Encrypted at rest (AES-GCM); plain here. See {@link com.cloudbase.security.TokenCipher}. */
     @Column(length = 2048)
-    @Convert(converter = com.cloudbase.security.GitHubTokenConverter.class)
+    @Convert(converter = GitHubTokenConverter.class)
     private String githubAccessToken;
 
     @Column(nullable = false)

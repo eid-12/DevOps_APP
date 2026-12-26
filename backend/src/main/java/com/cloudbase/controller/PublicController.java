@@ -5,7 +5,7 @@ import com.cloudbase.dto.PublicDtos.PlatformStatusResponse;
 import com.cloudbase.email.EmailService;
 import com.cloudbase.github.GitHubOAuthClient;
 import com.cloudbase.security.ClientIpResolver;
-import com.cloudbase.service.AdminService;
+import com.cloudbase.service.admin.PlatformOverviewService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,33 +28,29 @@ public class PublicController {
     private static final int RATE_LIMIT = 30;
     private static final long RATE_WINDOW_MS = 60_000L;
 
-    private final AdminService adminService;
+    private final PlatformOverviewService platform;
     private final GitHubOAuthClient gitHubOAuthClient;
     private final EmailService emailService;
     private final AtomicReference<CachedStatus> cache = new AtomicReference<>();
     private final ConcurrentHashMap<String, RateWindow> windows = new ConcurrentHashMap<>();
 
     public PublicController(
-            AdminService adminService,
+            PlatformOverviewService platform,
             GitHubOAuthClient gitHubOAuthClient,
             EmailService emailService
     ) {
-        this.adminService = adminService;
+        this.platform = platform;
         this.gitHubOAuthClient = gitHubOAuthClient;
         this.emailService = emailService;
     }
 
     @GetMapping("/app-config")
     public AppConfigResponse appConfig() {
-        String clientId = gitHubOAuthClient.publicClientId();
-        if (clientId == null) {
-            clientId = "";
-        }
         return new AppConfigResponse(
-                clientId,
-                gitHubOAuthClient.publicRedirectUri(),
-                gitHubOAuthClient.publicScopes(),
-                gitHubOAuthClient.isConfigured() && !clientId.isBlank(),
+                gitHubOAuthClient.clientId(),
+                gitHubOAuthClient.redirectUri(),
+                gitHubOAuthClient.scopes(),
+                gitHubOAuthClient.isConfigured(),
                 emailService.isEnabled()
         );
     }
@@ -67,7 +63,7 @@ public class PublicController {
         if (hit != null && now - hit.atMs < CACHE_TTL_MS) {
             return hit.body;
         }
-        PlatformStatusResponse body = adminService.platformStatus();
+        PlatformStatusResponse body = platform.publicStatus();
         cache.set(new CachedStatus(now, body));
         return body;
     }

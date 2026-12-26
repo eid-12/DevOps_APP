@@ -47,8 +47,7 @@
 }
 
 .btn-sm { min-height: 32px; padding: 5px 12px; font-size: 13px; }
-.btn-sm, .btn-xs { flex: none; }
-.btn-xs { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+.btn-sm { flex: none; }
 .btn-lg { min-height: 48px; padding: 12px 26px; font-size: 16px; }
 
 /* ── State labels ── */
@@ -110,6 +109,14 @@
 
 @keyframes state-blink { 0% { opacity: 1; } 100% { opacity: 0.25; } }
 
+/* ── Components as boxes ── */
+// A component's own tag is inline by default. These hold blocks, so they are blocks; margins and grids then apply.
+app-access-status, app-auth-submit, app-email-field, app-email-preferences, app-github-connection,
+app-github-switch-steps, app-password-field, app-password-form, app-profile-form, app-recovery-codes,
+app-sign-out-everywhere, app-two-factor, app-two-factor-off-form, app-two-factor-on-form, app-usage-totals,
+app-user-filters { display: block; }
+app-auth-submit { display: grid; }
+
 /* ── Forms ── */
 .field {
   display: grid;
@@ -117,7 +124,7 @@
   align-content: start;
   min-width: 0;
 
-  > label, .auth-label-row label { color: var(--text-2); font-size: 13px; font-weight: 600; }
+  > label, > .field-label, .auth-label-row label { color: var(--text-2); font-size: 13px; font-weight: 600; }
   > small { color: var(--muted); font-size: 12.5px; }
 }
 
@@ -252,3 +259,70 @@ input[type='checkbox'], input[type='radio'] { width: 16px; height: 16px; accent-
   p { margin: 0; font-weight: 600; }
   .empty-sub { margin-top: 6px; color: var(--muted); font-size: 14px; font-weight: 400; }
 }
+
+/* ── Sign-in forms and password fields ── */
+.auth-form-title { margin: 0 0 4px; font-size: 1.3rem; }
+.auth-form-sub { margin: 0 0 20px; }
+.auth-form { display: grid; gap: 16px; }
+.auth-label-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.password-wrap {
+  position: relative;
+
+  input { padding-right: 48px !important; }
+}
+
+.password-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+
+  &:hover { color: var(--text); }
+  &:focus-visible { outline-offset: -3px; }
+}
+
+.password-rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin: 6px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
+  list-style: none;
+
+  @media (max-width: 420px) { grid-template-columns: 1fr; }
+
+  li { display: flex; align-items: center; gap: 8px; }
+
+  // An empty box until the rule is met, then a filled one: progress is visible while typing.
+  li::before { content: ''; flex: none; display: grid; place-items: center; width: 14px; height: 14px; border: 1px solid var(--border-strong); }
+  li.ok { color: var(--ok); }
+  li.ok::before { content: '✓'; border-color: var(--ok); background: var(--ok); color: #fff; font-size: 10px; font-weight: 600; }
+}
+
+.auth-link {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:hover { text-decoration-thickness: 2px; }
+}
+
+.auth-label-row .auth-link { font-size: 13px; }
+.auth-submit { width: 100%; min-height: 46px; }
+.auth-switch { margin: 18px 0 0; line-height: 1.8; }

@@ -2,7 +2,7 @@
 export const publicCopy = {
   "en": {
     "badge": "CloudBase \u00b7 Self-hosted app deployment",
-    "headline": "CloudBase: Deploy your apps on",
+    "headline": "Deploy your apps on",
     "highlight": "private cloud infrastructure.",
     "description": "Connect a GitHub repository or Docker image, deploy applications and manage private databases from one platform.",
     "register": "Get started",

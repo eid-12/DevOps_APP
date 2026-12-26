@@ -1,5 +1,8 @@
 package com.cloudbase.service;
 
+import com.cloudbase.dto.LiveEvents.DeploymentChanged;
+import com.cloudbase.dto.LiveEvents.LogLineWritten;
+import com.cloudbase.dto.LiveEvents.ServiceStatusChanged;
 import com.cloudbase.entity.DeploymentEntity;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.service.support.AfterCommit;
@@ -8,7 +11,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-import java.util.Map;
 
 /**
  * Publishes deployment status events via WebSocket/STOMP, once the change is committed: a page that reloads on the
@@ -26,38 +28,22 @@ public class DeploymentEventPublisher {
     }
 
     public void publishDeploymentUpdate(DeploymentEntity deployment) {
-        Map<String, Object> payload = new java.util.LinkedHashMap<>();
-        payload.put("deploymentId", deployment.getId());
-        payload.put("serviceId", deployment.getServiceId());
-        payload.put("projectId", deployment.getProjectId());
-        payload.put("status", deployment.getStatus().name());
-        payload.put("stage", deployment.getStage());
-        payload.put("errorMessage", deployment.getErrorMessage());
-        payload.put("startedAt", deployment.getStartedAt() != null ? deployment.getStartedAt().toString() : null);
-        payload.put("finishedAt", deployment.getFinishedAt() != null ? deployment.getFinishedAt().toString() : null);
-        send("/topic/deployments/" + deployment.getServiceId(), payload);
+        send("/topic/deployments/" + deployment.getServiceId(), DeploymentChanged.of(deployment));
     }
 
     public void publishServiceStatusUpdate(ServiceEntity service) {
-        Map<String, Object> payload = new java.util.LinkedHashMap<>();
-        payload.put("serviceId", service.getId());
-        payload.put("name", service.getName());
-        payload.put("status", service.getStatus().name());
-        send("/topic/services/" + service.getProject().getId(), payload);
+        send("/topic/services/" + service.getProject().getId(), ServiceStatusChanged.of(service));
     }
 
     public void publishLog(String serviceId, String deploymentId, String logLine) {
-        Map<String, Object> payload = new java.util.LinkedHashMap<>();
-        payload.put("deploymentId", deploymentId);
-        payload.put("line", logLine);
-        payload.put("ts", System.currentTimeMillis());
-        send("/topic/logs/" + serviceId, payload);
+        send("/topic/logs/" + serviceId, new LogLineWritten(deploymentId, logLine, System.currentTimeMillis()));
     }
 
-    private void send(String topic, Map<String, Object> payload) {
+    /** The event is built by the caller, before the commit, so it describes the change that was committed. */
+    private void send(String topic, Object event) {
         AfterCommit.run(() -> {
             try {
-                messagingTemplate.convertAndSend(topic, payload);
+                messagingTemplate.convertAndSend(topic, event);
             } catch (RuntimeException e) {
                 log.debug("Live update on {} not sent: {}", topic, e.getMessage()); // pages still poll
             }

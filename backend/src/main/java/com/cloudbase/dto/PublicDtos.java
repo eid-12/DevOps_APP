@@ -15,7 +15,6 @@ public final class PublicDtos {
     ) {
     }
 
-    /** Safe host metrics for the public landing page (no secrets). */
     /**
      * Unauthenticated landing-page status. Only aggregate counts: no software versions, hardware or component
      * names, which would let anyone fingerprint the host and pick exploits. Admins get the details elsewhere.

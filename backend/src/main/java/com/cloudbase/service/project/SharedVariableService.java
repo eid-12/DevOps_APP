@@ -2,6 +2,7 @@ package com.cloudbase.service.project;
 
 import com.cloudbase.dto.ProjectDtos;
 import com.cloudbase.dto.ProjectDtos.UpsertSharedVariableRequest;
+import com.cloudbase.dto.SharedVariableResponse;
 import com.cloudbase.entity.ProjectEntity;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.UserEntity;
@@ -34,11 +35,11 @@ public class SharedVariableService {
     }
 
     @Transactional(readOnly = true)
-    public List<Map<String, Object>> list(String projectId, UserEntity user) {
-        return variablesOf(access.project(projectId, user));
+    public List<SharedVariableResponse> list(String projectId, UserEntity user) {
+        return variablesOf(access.project(projectId, user)).stream().map(SharedVariableResponse::from).toList();
     }
 
-    public Map<String, Object> save(String projectId, UserEntity user, UpsertSharedVariableRequest request) {
+    public SharedVariableResponse save(String projectId, UserEntity user, UpsertSharedVariableRequest request) {
         ProjectEntity project = lockedForChange(projectId, user);
         List<Map<String, Object>> variables = variablesOf(project);
         String key = request.key().trim();
@@ -70,7 +71,7 @@ public class SharedVariableService {
             variables.set(index, variable);
         }
         project.setSharedVariables(variables);
-        return variable;
+        return SharedVariableResponse.from(variable);
     }
 
     public void delete(String projectId, String variableId, UserEntity user) {

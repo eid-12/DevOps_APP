@@ -1,6 +1,10 @@
 package com.cloudbase.controller;
 
 import com.cloudbase.dto.ProjectDtos.ExecRequest;
+import com.cloudbase.dto.RuntimeDtos.DatabaseConnection;
+import com.cloudbase.dto.RuntimeDtos.ExecResponse;
+import com.cloudbase.dto.RuntimeDtos.LogLine;
+import com.cloudbase.dto.RuntimeDtos.MetricsResponse;
 import com.cloudbase.entity.UserEntity;
 import com.cloudbase.security.TerminalRateLimiter;
 import com.cloudbase.service.app.DatabaseConnectionService;
@@ -16,7 +20,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 
 /** What happens inside a running service: logs, terminal, metrics and how to connect to a database. */
 @RestController
@@ -35,26 +38,26 @@ public class ServiceRuntimeController {
     }
 
     @GetMapping("/logs")
-    public List<Map<String, Object>> logs(@AuthenticationPrincipal UserEntity user, @PathVariable String serviceId,
-                                          @RequestParam(defaultValue = "200") int tail) {
+    public List<LogLine> logs(@AuthenticationPrincipal UserEntity user, @PathVariable String serviceId,
+                              @RequestParam(defaultValue = "200") int tail) {
         return runtime.logs(serviceId, user, tail);
     }
 
     @PostMapping("/exec")
-    public Map<String, Object> exec(@AuthenticationPrincipal UserEntity user, @PathVariable String serviceId,
-                                    @Valid @RequestBody ExecRequest request) {
+    public ExecResponse exec(@AuthenticationPrincipal UserEntity user, @PathVariable String serviceId,
+                             @Valid @RequestBody ExecRequest request) {
         rateLimiter.acquire(user.getId());
-        return Map.of("output", runtime.exec(serviceId, user, request.command()));
+        return new ExecResponse(runtime.exec(serviceId, user, request.command()));
     }
 
     @GetMapping("/metrics")
-    public Map<String, Object> metrics(@AuthenticationPrincipal UserEntity user, @PathVariable String serviceId,
-                                       @RequestParam(defaultValue = "1h") String range) {
+    public MetricsResponse metrics(@AuthenticationPrincipal UserEntity user, @PathVariable String serviceId,
+                                   @RequestParam(defaultValue = "1h") String range) {
         return runtime.metrics(serviceId, user, range);
     }
 
     @GetMapping("/db-connection")
-    public Map<String, String> dbConnection(@AuthenticationPrincipal UserEntity user, @PathVariable String serviceId) {
+    public DatabaseConnection dbConnection(@AuthenticationPrincipal UserEntity user, @PathVariable String serviceId) {
         return databases.connectionOf(serviceId, user);
     }
 }

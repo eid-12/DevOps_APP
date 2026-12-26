@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,7 +20,7 @@ public interface ServiceRepository extends JpaRepository<ServiceEntity, String> 
 
     List<ServiceEntity> findByStatus(ServiceStatus status);
 
-    List<ServiceEntity> findBySetupStateInAndCreatedAtBefore(List<String> states, java.time.Instant before);
+    List<ServiceEntity> findBySetupStateInAndCreatedAtBefore(List<String> states, Instant before);
 
     @Query("select s from ServiceEntity s where lower(s.subdomain) = lower(:value)")
     Optional<ServiceEntity> findBySubdomainIgnoreCase(@Param("value") String value);

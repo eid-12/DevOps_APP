@@ -14,7 +14,7 @@ const subnets = new Map(); // name -> CIDR reported in IPAM
 const ops = [];
 const repos = {};
 const stopped = new Set(); // stack containers stopped through the API
-// Isolation probes (cb-probe-*) exit at once; their output says EXPOSED while /tmp/guard-off exists.
+// Volume wipes (cb-wipe-*) and isolation probes (cb-probe-*) exit at once; for probes their output says EXPOSED while /tmp/guard-off exists.
 const probeOutput = () => (fs.existsSync('/tmp/guard-off') ? 'EXPOSED' : 'BLOCKED') + String.fromCharCode(10) + 'CONTROL_OK' + String.fromCharCode(10);
 const frame = s => { const b = Buffer.from(s); const h = Buffer.alloc(8); h[0] = 1; h.writeUInt32BE(b.length, 4); return Buffer.concat([h, b]); }; // "owner/repo" -> { files: {path: base64}, hooks: [bodies] }
 const networkBody = name => ({ Name: name, IPAM: { Config: [{ Subnet: subnets.get(name) }] },
@@ -97,7 +97,7 @@ http.createServer((req, res) => {
       body = { Id: name };
     } else if (req.method === 'POST' && /\/containers\/[^/]+\/start$/.test(path)) {
       const name = path.split('/').at(-2);
-      if (created.has(name)) { created.get(name).running = !name.startsWith('cb-probe-'); ops.push({ op: 'start', name }); }
+      if (created.has(name)) { created.get(name).running = !/^cb-(probe|wipe)-/.test(name); ops.push({ op: 'start', name }); }
       stopped.delete(name);
       code = 204;
     } else if (req.method === 'POST' && /\/containers\/[^/]+\/stop$/.test(path)) {
@@ -125,7 +125,7 @@ http.createServer((req, res) => {
       const c = created.get(n);
       const nets = Object.fromEntries([...networks].filter(([, m]) => m.has(n)).map(([net], i) => [net, { IPAddress: (subnets.get(net) || '10.9.9.0/24').replace(/\.0\/\d+$/, '.' + (10 + i)) }]));
       if (c) body = { Id: n, Name: '/' + n, Config: { Labels: c.body.Labels ?? {} }, NetworkSettings: { Networks: nets },
-        State: { Status: c.running ? 'running' : 'exited', Running: c.running }, RestartCount: 0 };
+        State: { Status: c.running ? 'running' : 'exited', Running: c.running, ExitCode: 0 }, RestartCount: 0 };
       else if (containers().includes(n)) body = { Id: n, Name: '/' + n, NetworkSettings: { Networks: nets },
         State: { Status: stopped.has(n) ? 'exited' : 'running', Running: !stopped.has(n) }, RestartCount: 0 };
       else { code = 404; body = { message: 'No such container' }; }

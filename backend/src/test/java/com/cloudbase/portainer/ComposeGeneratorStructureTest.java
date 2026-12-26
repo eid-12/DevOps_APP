@@ -3,6 +3,7 @@ package com.cloudbase.portainer;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.service.PlatformSettingsService;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 import org.yaml.snakeyaml.Yaml;
 
 import java.nio.charset.StandardCharsets;
@@ -85,7 +86,7 @@ class ComposeGeneratorStructureTest {
                 String yaml;
                 try {
                     yaml = g.generateCompose(s, ComposeFixtures.OWNER, null);
-                } catch (IllegalArgumentException | org.springframework.web.server.ResponseStatusException rejected) {
+                } catch (IllegalArgumentException | ResponseStatusException rejected) {
                     continue; // rejected by validation: safe
                 }
                 Map<String, Object> root = (Map<String, Object>) parse(yaml);

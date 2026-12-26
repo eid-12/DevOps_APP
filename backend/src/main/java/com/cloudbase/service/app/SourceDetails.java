@@ -5,7 +5,7 @@ import com.cloudbase.github.GitHubOAuthException;
 import com.cloudbase.github.GitHubRepoClient;
 import com.cloudbase.model.ServiceSourceType;
 import com.cloudbase.portainer.ComposeGenerator;
-import com.cloudbase.service.CiBootstrapService;
+import com.cloudbase.service.ci.CiBootstrapService;
 import com.cloudbase.service.ComposeInputValidator;
 import com.cloudbase.service.StartCommandValidator;
 import org.springframework.http.HttpStatus;

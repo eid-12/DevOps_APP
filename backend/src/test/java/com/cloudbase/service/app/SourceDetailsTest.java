@@ -3,7 +3,7 @@ package com.cloudbase.service.app;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.model.ServiceSourceType;
 import com.cloudbase.portainer.ComposeGenerator;
-import com.cloudbase.service.CiBootstrapService;
+import com.cloudbase.service.ci.CiBootstrapService;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 

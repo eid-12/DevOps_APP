@@ -5,7 +5,7 @@ import com.cloudbase.model.ServiceSourceType;
 import com.cloudbase.npm.NpmClient;
 import com.cloudbase.portainer.ComposeGenerator;
 import com.cloudbase.portainer.EdgeRouter;
-import com.cloudbase.portainer.PortainerClient;
+import com.cloudbase.portainer.NetworkClient;
 import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.service.support.AfterCommit;
 import org.slf4j.Logger;
@@ -41,20 +41,20 @@ public class TenantRoutingService {
     private final ComposeGenerator compose;
     private final NpmClient npm;
     private final EdgeRouter edge;
-    private final PortainerClient portainer;
+    private final NetworkClient networks;
     private final TransactionTemplate transactions;
     /** The table is read and written under one lock, so an older read can never overwrite a newer table. */
     private final ReentrantLock edgeTable = new ReentrantLock();
 
     public TenantRoutingService(ServiceRepository services, PlatformDomainService domains, ComposeGenerator compose,
-                                NpmClient npm, EdgeRouter edge, PortainerClient portainer,
+                                NpmClient npm, EdgeRouter edge, NetworkClient networks,
                                 TransactionTemplate transactions) {
         this.services = services;
         this.domains = domains;
         this.compose = compose;
         this.npm = npm;
         this.edge = edge;
-        this.portainer = portainer;
+        this.networks = networks;
         this.transactions = transactions;
     }
 
@@ -147,8 +147,8 @@ public class TenantRoutingService {
         try {
             edge.retireIfOutdated().onErrorResume(e -> Mono.just(false))
                     .then(edge.ensureEdge())
-                    .thenMany(Flux.fromIterable(projects).concatMap(id -> portainer
-                            .ensureProjectNetwork(compose.projectNetworkName(id), edge.edgeName(), true)
+                    .thenMany(Flux.fromIterable(projects).concatMap(id -> networks
+                            .ensureProjectNetwork(compose.projectNetworkName(id), edge.edgeName())
                             .onErrorResume(e -> Mono.empty())))
                     .then()
                     .block(RECONCILE_TIMEOUT);

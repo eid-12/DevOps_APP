@@ -1,5 +1,6 @@
 package com.cloudbase.security;
 
+import com.cloudbase.dto.ApiError;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -12,9 +13,6 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * Filter-chain rejections in the same JSON shape as ApiExceptionHandler.
@@ -33,31 +31,26 @@ public class JsonSecurityErrorHandler implements AuthenticationEntryPoint, Acces
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response,
                          AuthenticationException authException) throws IOException {
-        write(response, HttpStatus.UNAUTHORIZED, "unauthorized", "Authentication required");
+        write(response, HttpStatus.UNAUTHORIZED, "Authentication required");
     }
 
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response,
                        AccessDeniedException accessDeniedException) throws IOException {
-        write(response, HttpStatus.FORBIDDEN, "forbidden", "You do not have access to this resource");
+        write(response, HttpStatus.FORBIDDEN, "You do not have access to this resource");
     }
 
     /** The database cannot be asked whether the session is valid. */
     void unavailable(HttpServletResponse response) throws IOException {
         response.setHeader("Retry-After", "10");
-        write(response, HttpStatus.SERVICE_UNAVAILABLE, "service_unavailable",
+        write(response, HttpStatus.SERVICE_UNAVAILABLE,
                 "CloudBase is temporarily unavailable. Please try again in a moment.");
     }
 
-    private void write(HttpServletResponse response, HttpStatus status, String error, String message)
+    private void write(HttpServletResponse response, HttpStatus status, String message)
             throws IOException {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("timestamp", Instant.now().toString());
-        body.put("status", status.value());
-        body.put("error", error);
-        body.put("message", message);
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        objectMapper.writeValue(response.getOutputStream(), body);
+        objectMapper.writeValue(response.getOutputStream(), ApiError.of(status, message));
     }
 }

@@ -1,10 +1,12 @@
 package com.cloudbase.email;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -86,7 +88,7 @@ class EmailRateLimiterTest {
             limiter.checkVerifyAllowed("guess" + i + "@x.com");
             limiter.recordVerifyFailure("guess" + i + "@x.com");
         }
-        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+        Assertions.assertThrows(ResponseStatusException.class,
                 () -> limiter.checkVerifyAllowed("another@x.com"));
         clock.plusSeconds(EmailRateLimiter.VERIFY_LOCK.getSeconds() + 1);
         limiter.checkVerifyAllowed("another@x.com");
@@ -101,7 +103,7 @@ class EmailRateLimiterTest {
         }
         clock.plusSeconds(EmailRateLimiter.VERIFY_LOCK.getSeconds() + 1);
         limiter.recordVerifyFailure("one-more@x.com");
-        org.junit.jupiter.api.Assertions.assertTrue(limiter.trackedKeys() < 10,
+        Assertions.assertTrue(limiter.trackedKeys() < 10,
                 "expired entries are dropped, left: " + limiter.trackedKeys());
     }
 
@@ -144,7 +146,7 @@ class EmailRateLimiterTest {
         }
 
         @Override
-        public Clock withZone(java.time.ZoneId zone) {
+        public Clock withZone(ZoneId zone) {
             return this;
         }
 

@@ -1,8 +1,11 @@
 package com.cloudbase.service;
 
+import com.cloudbase.dto.PlanDtos.PlanResponse;
+import com.cloudbase.dto.PlanDtos.UsageResponse;
 import com.cloudbase.entity.ProjectEntity;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.UserEntity;
+import com.cloudbase.model.ServiceStatus;
 import com.cloudbase.model.UserRole;
 import com.cloudbase.repository.DeploymentRepository;
 import com.cloudbase.repository.ProjectRepository;
@@ -14,14 +17,15 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
+/** The Free plan: what it includes, what an account uses, and refusing what does not fit. Admins have no limits. */
 @Service
 public class PlanQuotaService {
+
+    private static final Duration USAGE_WINDOW = Duration.ofDays(30);
 
     private final ProjectRepository projectRepository;
     private final ServiceRepository serviceRepository;
@@ -40,155 +44,84 @@ public class PlanQuotaService {
         this.userRepository = userRepository;
     }
 
-    public Map<String, Object> planInfo() {
-        Map<String, Object> plan = new LinkedHashMap<>();
-        plan.put("name", FreePlanLimits.PLAN_NAME);
-        plan.put("priceLabel", FreePlanLimits.PRICE_LABEL);
-        // Soft guidance only - counts are not hard-enforced
-        plan.put("projectsLimit", FreePlanLimits.PROJECTS_SOFT);
-        plan.put("servicesLimit", FreePlanLimits.SERVICES_SOFT);
-        plan.put("projectsUnlimited", true);
-        plan.put("servicesUnlimited", true);
-        plan.put("memoryMbLimit", FreePlanLimits.MEMORY_MB);
-        plan.put("cpuMilliLimit", FreePlanLimits.CPU_MILLI);
-        plan.put("storageGbLimit", FreePlanLimits.STORAGE_GB);
-        plan.put("deploymentsLimit", FreePlanLimits.DEPLOYMENTS_SOFT);
-        plan.put("deploymentsUnlimited", true);
-        plan.put("customDomains", true);
-        plan.put("prioritySupport", false);
-        return plan;
+    public PlanResponse plan() {
+        return new PlanResponse(FreePlanLimits.PLAN_NAME, FreePlanLimits.PRICE_LABEL,
+                FreePlanLimits.PROJECTS_SOFT, FreePlanLimits.SERVICES_SOFT, true, true,
+                FreePlanLimits.MEMORY_MB, FreePlanLimits.CPU_MILLI, FreePlanLimits.STORAGE_GB,
+                FreePlanLimits.DEPLOYMENTS_SOFT, true, true, false);
     }
 
-    public Map<String, Object> usageFor(UserEntity user) {
-        UsageSnapshot snap = snapshot(user);
-        Map<String, Object> usage = new LinkedHashMap<>();
-        usage.put("projects", snap.projects);
-        usage.put("services", snap.services);
-        usage.put("runningServices", snap.running);
-        usage.put("cpuMilliUsed", snap.cpuMilli);
-        usage.put("cpuMilliLimit", FreePlanLimits.CPU_MILLI);
-        usage.put("memoryMbUsed", snap.memoryMb);
-        usage.put("memoryMbLimit", FreePlanLimits.MEMORY_MB);
-        usage.put("storageGbUsed", snap.storageGb);
-        usage.put("storageGbLimit", FreePlanLimits.STORAGE_GB);
-        usage.put("deploymentsThisMonth", snap.deploymentsThisMonth);
-        return usage;
+    @Transactional(readOnly = true)
+    public UsageResponse usageOf(UserEntity user) {
+        List<String> projectIds = projectRepository.findByOwnerId(user.getId()).stream().map(ProjectEntity::getId).toList();
+        List<ServiceEntity> services = serviceRepository.findByOwnerIdWithProject(user.getId());
+        int running = (int) services.stream().filter(s -> s.getStatus() == ServiceStatus.RUNNING).count();
+        long deploys = projectIds.isEmpty() ? 0 : deploymentRepository.countByProjectIdInAndStartedAtGreaterThanEqual(
+                projectIds, Instant.now().minus(USAGE_WINDOW));
+        Reserved reserved = Reserved.by(services);
+        return new UsageResponse(projectIds.size(), services.size(), running,
+                reserved.cpuMilli(), FreePlanLimits.CPU_MILLI,
+                reserved.memoryMb(), FreePlanLimits.MEMORY_MB,
+                reserved.storageGb(), FreePlanLimits.STORAGE_GB,
+                (int) deploys);
     }
 
-    /** Project count is open - no hard cap. */
-    public void assertCanCreateProject(UserEntity user) {
+    /** A new project or service is refused while the account is already over a limit (after a limit was lowered, say). */
+    public void requireWithinLimits(UserEntity user) {
         if (isAdmin(user)) return;
-        assertNotAlreadyOverResources(user);
+        Reserved now = reservedBy(user);
+        if (now.memoryMb() > FreePlanLimits.MEMORY_MB
+                || now.storageGb() > FreePlanLimits.STORAGE_GB
+                || now.cpuMilli() > FreePlanLimits.CPU_MILLI) {
+            throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
+                    "Over Free plan resource limits. Downsize RAM/CPU/storage before adding more. See Billing.");
+        }
     }
 
     /**
-     * Must run inside the caller's write transaction: the owner row lock is held until it commits, so a
-     * concurrent request for the same owner sees this one's new service before checking its own.
+     * Refuses a change that would take the account over a limit; making something smaller is always allowed. Runs in
+     * the caller's write transaction: the owner's row stays locked until it commits, so of two requests at once the
+     * second already counts what the first one took.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void assertCanAddService(UserEntity user, int memoryMb, int storageGb, int cpuMilli) {
+    public void requireRoomFor(UserEntity user, int memoryMb, int storageGb, int cpuMilli) {
         if (isAdmin(user)) return;
-        lockOwner(user);
-        UsageSnapshot snap = snapshot(user);
-        if (snap.memoryMb + Math.max(0, memoryMb) > FreePlanLimits.MEMORY_MB) {
-            deny("RAM (" + FreePlanLimits.MEMORY_MB + " MB)", FreePlanLimits.MEMORY_MB);
-        }
-        if (snap.storageGb + Math.max(0, storageGb) > FreePlanLimits.STORAGE_GB) {
-            deny("storage (" + FreePlanLimits.STORAGE_GB + " GB)", FreePlanLimits.STORAGE_GB);
-        }
-        if (snap.cpuMilli + Math.max(0, cpuMilli) > FreePlanLimits.CPU_MILLI) {
-            deny("CPU (" + FreePlanLimits.CPU_MILLI + "m)", FreePlanLimits.CPU_MILLI);
-        }
-    }
-
-    /** Monthly deploy count is open - no hard cap. */
-    public void assertCanDeploy(UserEntity user) {
-        if (isAdmin(user)) return;
-        // Resource overage still blocks new deploys elsewhere; count itself is unlimited.
-    }
-
-    /** Block create/add while already over resource caps (counts are unlimited). */
-    public void assertNotAlreadyOver(UserEntity user) {
-        assertNotAlreadyOverResources(user);
-    }
-
-    private void assertNotAlreadyOverResources(UserEntity user) {
-        if (isAdmin(user)) return;
-        UsageSnapshot snap = snapshot(user);
-        if (snap.memoryMb > FreePlanLimits.MEMORY_MB
-                || snap.storageGb > FreePlanLimits.STORAGE_GB
-                || snap.cpuMilli > FreePlanLimits.CPU_MILLI) {
-            throw new ResponseStatusException(
-                    HttpStatus.PAYMENT_REQUIRED,
-                    "Over Free plan resource limits. Downsize RAM/CPU/storage before adding more. See Billing."
-            );
-        }
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void assertCanUpdateQuotas(UserEntity user, int memoryDelta, int storageDelta, int cpuDelta) {
-        if (isAdmin(user)) return;
-        lockOwner(user);
-        UsageSnapshot snap = snapshot(user);
-        if (memoryDelta > 0 && snap.memoryMb + memoryDelta > FreePlanLimits.MEMORY_MB) {
-            deny("RAM (" + FreePlanLimits.MEMORY_MB + " MB)", FreePlanLimits.MEMORY_MB);
-        }
-        if (storageDelta > 0 && snap.storageGb + storageDelta > FreePlanLimits.STORAGE_GB) {
-            deny("storage (" + FreePlanLimits.STORAGE_GB + " GB)", FreePlanLimits.STORAGE_GB);
-        }
-        if (cpuDelta > 0 && snap.cpuMilli + cpuDelta > FreePlanLimits.CPU_MILLI) {
-            deny("CPU (" + FreePlanLimits.CPU_MILLI + "m)", FreePlanLimits.CPU_MILLI);
-        }
-    }
-
-    private UsageSnapshot snapshot(UserEntity user) {
-        List<ProjectEntity> projects = projectRepository.findByOwnerId(user.getId());
-        int projectCount = projects.size();
-        int services = 0;
-        int running = 0;
-        int memoryMb = 0;
-        int cpuMilli = 0;
-        int storageGb = 0;
-        for (ServiceEntity s : serviceRepository.findByOwnerIdWithProject(user.getId())) {
-            services++;
-            if (s.getStatus() != null && "RUNNING".equals(s.getStatus().name())) {
-                running++;
-            }
-            memoryMb += Math.max(0, s.getQuotaMemoryMb());
-            cpuMilli += Math.max(0, s.getQuotaCpuMilli());
-            if (s.getVolumeSizeGb() != null && s.getVolumeSizeGb() > 0) {
-                storageGb += s.getVolumeSizeGb();
-            }
-        }
-        Instant monthStart = Instant.now().minus(30, ChronoUnit.DAYS);
-        int deploys = projects.isEmpty() ? 0 : (int) deploymentRepository.countByProjectIdInAndStartedAtGreaterThanEqual(
-                projects.stream().map(ProjectEntity::getId).toList(), monthStart);
-        return new UsageSnapshot(projectCount, services, running, memoryMb, cpuMilli, storageGb, deploys);
-    }
-
-    private void lockOwner(UserEntity user) {
         userRepository.lockById(user.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required"));
+        Reserved now = reservedBy(user);
+        requireRoom("RAM", "MB", now.memoryMb(), memoryMb, FreePlanLimits.MEMORY_MB);
+        requireRoom("storage", "GB", now.storageGb(), storageGb, FreePlanLimits.STORAGE_GB);
+        requireRoom("CPU", "m", now.cpuMilli(), cpuMilli, FreePlanLimits.CPU_MILLI);
     }
 
-    private static void deny(String what, int limit) {
-        throw new ResponseStatusException(
-                HttpStatus.PAYMENT_REQUIRED,
-                "Free plan limit reached: " + what + " (max " + limit + "). Delete resources or see Billing."
-        );
+    private static void requireRoom(String what, String unit, int reserved, int extra, int limit) {
+        if (extra > 0 && reserved + extra > limit) {
+            throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED, "Free plan limit reached: " + what + " (max "
+                    + limit + " " + unit + ", " + Math.max(0, limit - reserved) + " " + unit
+                    + " left). Delete resources or see Billing.");
+        }
+    }
+
+    private Reserved reservedBy(UserEntity user) {
+        return Reserved.by(serviceRepository.findByOwnerIdWithProject(user.getId()));
     }
 
     private static boolean isAdmin(UserEntity user) {
         return user != null && user.getRole() == UserRole.ADMIN;
     }
 
-    private record UsageSnapshot(
-            int projects,
-            int services,
-            int running,
-            int memoryMb,
-            int cpuMilli,
-            int storageGb,
-            int deploymentsThisMonth
-    ) {}
+    /** What an account's services may use together, running or not. */
+    private record Reserved(int memoryMb, int cpuMilli, int storageGb) {
+        static Reserved by(List<ServiceEntity> services) {
+            int memory = 0;
+            int cpu = 0;
+            int storage = 0;
+            for (ServiceEntity service : services) {
+                memory += Math.max(0, service.getQuotaMemoryMb());
+                cpu += Math.max(0, service.getQuotaCpuMilli());
+                storage += service.getVolumeSizeGb() == null ? 0 : Math.max(0, service.getVolumeSizeGb());
+            }
+            return new Reserved(memory, cpu, storage);
+        }
+    }
 }

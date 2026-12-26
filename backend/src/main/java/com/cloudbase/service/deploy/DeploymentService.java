@@ -8,7 +8,6 @@ import com.cloudbase.model.DeploymentStatus;
 import com.cloudbase.repository.DeploymentRepository;
 import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.service.ComposeInputValidator;
-import com.cloudbase.service.PlanQuotaService;
 import com.cloudbase.service.support.AccessGuard;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -33,16 +32,14 @@ public class DeploymentService {
             DeploymentStatus.BUILDING, DeploymentStatus.DEPLOYING, DeploymentStatus.SUCCESS);
 
     private final AccessGuard access;
-    private final PlanQuotaService quotas;
     private final DeploymentRepository deployments;
     private final ServiceRepository services;
     private final DeploymentRecorder recorder;
     private final DeploymentLauncher launcher;
 
-    public DeploymentService(AccessGuard access, PlanQuotaService quotas, DeploymentRepository deployments,
+    public DeploymentService(AccessGuard access, DeploymentRepository deployments,
                              ServiceRepository services, DeploymentRecorder recorder, DeploymentLauncher launcher) {
         this.access = access;
-        this.quotas = quotas;
         this.deployments = deployments;
         this.services = services;
         this.recorder = recorder;
@@ -71,10 +68,7 @@ public class DeploymentService {
         ServiceEntity service = access.lockedService(serviceId);
         return join(serviceId, d -> Objects.equals(d.getImageTag(), tag) && Objects.equals(d.getCommitSha(), commit)
                 && d.getRollbackOf() == null,
-                () -> {
-                    quotas.assertCanDeploy(user);
-                    return launcher.launch(service, new DeploymentRecorder.Origin(user.getEmail(), commit, tag, null));
-                });
+                () -> launcher.launch(service, new DeploymentRecorder.Origin(user.getEmail(), commit, tag, null)));
     }
 
     public DeploymentEntity rollback(String serviceId, String deploymentId, UserEntity user) {
@@ -88,11 +82,9 @@ public class DeploymentService {
         if (deploymentId.equals(service.getLatestDeploymentId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This deployment is already live");
         }
-        return join(serviceId, d -> deploymentId.equals(d.getRollbackOf()), () -> {
-            quotas.assertCanDeploy(user);
-            return launcher.launch(service, new DeploymentRecorder.Origin(
-                    user.getEmail(), source.getCommitSha(), source.getImageTag(), source.getId()));
-        });
+        return join(serviceId, d -> deploymentId.equals(d.getRollbackOf()),
+                () -> launcher.launch(service, new DeploymentRecorder.Origin(
+                        user.getEmail(), source.getCommitSha(), source.getImageTag(), source.getId())));
     }
 
     public DeploymentEntity cancel(String serviceId, String deploymentId, UserEntity user) {
@@ -121,11 +113,8 @@ public class DeploymentService {
         return deployments.findByServiceIdAndCommitShaAndStatusIn(serviceId, commitSha, DELIVERED_OR_RUNNING).stream()
                 .filter(DeploymentRecorder::isRealAttempt)
                 .findFirst()
-                .orElseGet(() -> {
-                    quotas.assertCanDeploy(owner);
-                    return launcher.launch(service,
-                            new DeploymentRecorder.Origin("github-workflow", commitSha, imageTag, null));
-                });
+                .orElseGet(() -> launcher.launch(service,
+                        new DeploymentRecorder.Origin("github-workflow", commitSha, imageTag, null)));
     }
 
     private DeploymentEntity join(String serviceId, Predicate<DeploymentEntity> sameRequest,

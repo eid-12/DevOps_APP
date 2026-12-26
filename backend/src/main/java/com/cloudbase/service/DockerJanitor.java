@@ -1,14 +1,21 @@
 package com.cloudbase.service;
 
 import com.cloudbase.model.DeploymentStatus;
-import com.cloudbase.portainer.PortainerClient;
+import com.cloudbase.portainer.ContainerClient;
+import com.cloudbase.portainer.DockerContainer;
+import com.cloudbase.portainer.DockerImage;
+import com.cloudbase.portainer.ImageClient;
+import com.cloudbase.portainer.PortainerStack;
+import com.cloudbase.portainer.StackClient;
+import com.cloudbase.portainer.VolumeClient;
 import com.cloudbase.repository.DeploymentRepository;
 import com.cloudbase.repository.ServiceRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -16,11 +23,12 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Keeps the Docker host from filling up with what CloudBase leaves behind:
@@ -44,6 +52,9 @@ public class DockerJanitor {
     static final Duration FULL_PASS_EVERY = Duration.ofHours(6);
     static final Duration ORPHAN_MIN_AGE = Duration.ofMinutes(30);
     static final Duration HELPER_MIN_AGE = Duration.ofMinutes(10);
+    private static final Duration CALL = Duration.ofSeconds(30);
+    private static final Duration SLOW_CALL = Duration.ofSeconds(60);
+    private static final Duration PRUNE = Duration.ofMinutes(2);
     private static final List<DeploymentStatus> IN_FLIGHT =
             List.of(DeploymentStatus.QUEUED, DeploymentStatus.BUILDING, DeploymentStatus.DEPLOYING);
 
@@ -54,7 +65,10 @@ public class DockerJanitor {
     /** Images CloudBase itself pulls for database services. */
     static final Set<String> DATABASE_REPOS = Set.of("postgres", "mysql", "redis", "mongo");
 
-    private final PortainerClient portainer;
+    private final StackClient stacks;
+    private final ContainerClient containers;
+    private final ImageClient images;
+    private final VolumeClient volumes;
     private final ServiceRepository services;
     private final DeploymentRepository deployments;
     private final PlatformSettingsService settings;
@@ -62,15 +76,20 @@ public class DockerJanitor {
     private final AtomicBoolean requested = new AtomicBoolean(true); // first pass soon after start
     private volatile Instant lastFullPass = Instant.EPOCH;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    public DockerJanitor(PortainerClient portainer, ServiceRepository services, DeploymentRepository deployments,
+    @Autowired
+    public DockerJanitor(StackClient stacks, ContainerClient containers, ImageClient images, VolumeClient volumes,
+                         ServiceRepository services, DeploymentRepository deployments,
                          PlatformSettingsService settings) {
-        this(portainer, services, deployments, settings, Clock.systemUTC());
+        this(stacks, containers, images, volumes, services, deployments, settings, Clock.systemUTC());
     }
 
-    DockerJanitor(PortainerClient portainer, ServiceRepository services, DeploymentRepository deployments,
+    DockerJanitor(StackClient stacks, ContainerClient containers, ImageClient images, VolumeClient volumes,
+                  ServiceRepository services, DeploymentRepository deployments,
                   PlatformSettingsService settings, Clock clock) {
-        this.portainer = portainer;
+        this.stacks = stacks;
+        this.containers = containers;
+        this.images = images;
+        this.volumes = volumes;
         this.services = services;
         this.deployments = deployments;
         this.settings = settings;
@@ -96,90 +115,93 @@ public class DockerJanitor {
         }
     }
 
-    /** One full pass; each step is independent and best effort. */
-    @SuppressWarnings("unchecked")
+    /** One full pass. Something that cannot be removed now is only left for the next pass. */
     void runPass() {
-        Object[] containers = portainer.getContainers().block(Duration.ofSeconds(30));
-        if (containers == null) return;
-        Instant now = clock.instant();
-        Set<String> usedImageIds = new HashSet<>();
-        int containersRemoved = 0;
-        for (Object o : containers) {
-            if (!(o instanceof Map<?, ?> c)) continue;
-            if (c.get("ImageID") != null) usedImageIds.add(String.valueOf(c.get("ImageID")));
-            String id = String.valueOf(c.get("Id"));
-            String name = firstName(c);
-            Instant created = c.get("Created") instanceof Number n ? Instant.ofEpochSecond(n.longValue()) : now;
-            Duration age = Duration.between(created, now);
-            String state = String.valueOf(c.get("State")).toLowerCase(Locale.ROOT);
-
-            Matcher svc = SERVICE_CONTAINER.matcher(name);
-            if (svc.matches() && age.compareTo(ORPHAN_MIN_AGE) > 0 && !services.existsById(svc.group(1))) {
-                portainer.forceRemoveContainer(id).block(Duration.ofSeconds(30));
-                containersRemoved++;
-                log.info("Removed orphaned container {} (service {} no longer exists)", name, svc.group(1));
-                continue;
-            }
-            if (isLeftoverHelper(c) && !"running".equals(state) && age.compareTo(HELPER_MIN_AGE) > 0) {
-                portainer.forceRemoveContainer(id).block(Duration.ofSeconds(30));
-                containersRemoved++;
-            }
-        }
-
+        List<DockerContainer> present = containers.list().blockOptional(CALL).orElse(List.of());
+        List<DockerContainer> removed = present.stream().filter(this::isAbandoned).filter(this::remove).toList();
         int stacksRemoved = removeOrphanStacks();
-
         int imagesRemoved = 0;
         if (deployments.existsByStatusInAndFinishedAtIsNull(IN_FLIGHT)) {
             log.info("Docker cleanup: a deploy is in progress, images are left for the next pass");
         } else {
-            imagesRemoved = removeUnusedImages(usedImageIds);
-            portainer.pruneDanglingImages().onErrorResume(e -> reactor.core.publisher.Mono.empty()).block(Duration.ofMinutes(2));
+            Set<String> inUse = present.stream().filter(c -> !removed.contains(c))
+                    .map(DockerContainer::imageId).filter(Objects::nonNull).collect(Collectors.toSet());
+            imagesRemoved = removeUnusedImages(inUse);
+            attempt("prune untagged images", images.pruneDangling().timeout(PRUNE));
         }
-        portainer.pruneAnonymousVolumes().onErrorResume(e -> reactor.core.publisher.Mono.empty()).block(Duration.ofMinutes(2));
+        attempt("prune unnamed volumes", volumes.pruneAnonymous().timeout(PRUNE));
 
-        if (containersRemoved + stacksRemoved + imagesRemoved > 0) {
+        if (removed.size() + stacksRemoved + imagesRemoved > 0) {
             log.info("Docker cleanup: removed {} container(s), {} stack(s), {} image(s)",
-                    containersRemoved, stacksRemoved, imagesRemoved);
+                    removed.size(), stacksRemoved, imagesRemoved);
         }
+    }
+
+    /** Belongs to a service that no longer exists, or is a helper that has finished. */
+    private boolean isAbandoned(DockerContainer container) {
+        Matcher service = SERVICE_CONTAINER.matcher(container.name());
+        if (service.matches()) {
+            return olderThan(container.created(), ORPHAN_MIN_AGE) && !services.existsById(service.group(1));
+        }
+        boolean helper = "volume-wipe".equals(container.labels().get("cloudbase.temp"))
+                || "isolation-probe".equals(container.labels().get("cloudbase.role"));
+        return helper && !container.isRunning() && olderThan(container.created(), HELPER_MIN_AGE);
+    }
+
+    private boolean remove(DockerContainer container) {
+        boolean done = attempt("remove container " + container.name(), containers.remove(container.id()).timeout(CALL));
+        if (done) {
+            log.info("Removed abandoned container {}", container.name());
+        }
+        return done;
     }
 
     private int removeOrphanStacks() {
-        List<Map<String, Object>> stacks = portainer.listStacks().block(Duration.ofSeconds(30));
-        if (stacks == null) return 0;
-        Instant now = clock.instant();
         int removed = 0;
-        for (Map<String, Object> st : stacks) {
-            Matcher m = SERVICE_STACK.matcher(String.valueOf(st.get("Name")));
-            if (!m.matches() || services.existsById(m.group(1))) continue;
-            Instant created = st.get("CreationDate") instanceof Number n ? Instant.ofEpochSecond(n.longValue()) : now;
-            if (Duration.between(created, now).compareTo(ORPHAN_MIN_AGE) <= 0) continue;
-            if (st.get("Id") instanceof Number id) {
-                portainer.removeStack(id.intValue()).block(Duration.ofSeconds(60));
+        for (PortainerStack stack : stacks.list().blockOptional(CALL).orElse(List.of())) {
+            Matcher service = SERVICE_STACK.matcher(String.valueOf(stack.name()));
+            if (service.matches() && olderThan(stack.created(), ORPHAN_MIN_AGE) && !services.existsById(service.group(1))
+                    && attempt("remove stack " + stack.name(), stacks.remove(stack.id()).timeout(SLOW_CALL))) {
                 removed++;
-                log.info("Removed orphaned stack {} (service {} no longer exists)", st.get("Name"), m.group(1));
+                log.info("Removed orphaned stack {} (service {} no longer exists)", stack.name(), service.group(1));
             }
         }
         return removed;
     }
 
-    private int removeUnusedImages(Set<String> usedImageIds) {
-        List<Map<String, Object>> images = portainer.listImages().block(Duration.ofSeconds(30));
-        if (images == null) return 0;
+    /** One whose age is unknown counts as new. */
+    private boolean olderThan(Instant created, Duration age) {
+        return created != null && Duration.between(created, clock.instant()).compareTo(age) > 0;
+    }
+
+    private int removeUnusedImages(Set<String> inUse) {
         Set<String> tenantRepos = tenantImageRepos();
         String namespace = namespace();
         int removed = 0;
-        for (Map<String, Object> image : images) {
-            String id = String.valueOf(image.get("Id"));
-            if (usedImageIds.contains(id)) continue;
-            // Only images pulled from a registry (they carry a RepoDigest), so anything removed can be pulled again.
+        for (DockerImage image : images.list().blockOptional(CALL).orElse(List.of())) {
+            // Only images pulled from a registry (they carry a digest), so anything removed can be pulled again.
             // A locally built image never qualifies, whatever a tenant names its own image.
-            if (!(image.get("RepoDigests") instanceof List<?> digests) || digests.isEmpty()) continue;
-            if (!isCloudBaseImage(refsOf(image), tenantRepos, namespace)) continue;
-            if (Boolean.TRUE.equals(portainer.removeImageIfUnused(id).block(Duration.ofSeconds(60)))) {
+            boolean candidate = !inUse.contains(image.id()) && !image.digests().isEmpty()
+                    && isCloudBaseImage(image.references(), tenantRepos, namespace);
+            if (candidate && Boolean.TRUE.equals(images.removeIfUnused(image.id()).timeout(SLOW_CALL)
+                    .onErrorResume(e -> {
+                        log.debug("Docker cleanup: could not remove image {}: {}", image.id(), e.getMessage());
+                        return Mono.just(false);
+                    }).block())) {
                 removed++;
             }
         }
         return removed;
+    }
+
+    private static boolean attempt(String what, Mono<Void> action) {
+        try {
+            action.block();
+            return true;
+        } catch (RuntimeException e) {
+            log.warn("Docker cleanup: could not {}: {}", what, e.getMessage());
+            return false;
+        }
     }
 
     /** True for images CloudBase pulled for tenants; false for anything else on the host, and for its own images. */
@@ -211,19 +233,6 @@ public class DockerJanitor {
         return r;
     }
 
-    private static List<String> refsOf(Map<String, Object> image) {
-        List<String> refs = new java.util.ArrayList<>();
-        for (String key : new String[]{"RepoTags", "RepoDigests"}) {
-            if (image.get(key) instanceof List<?> list) {
-                for (Object v : list) {
-                    String s = String.valueOf(v);
-                    if (!s.startsWith("<none>")) refs.add(s);
-                }
-            }
-        }
-        return refs;
-    }
-
     /** Repositories of the Docker images current services run (tenant images, e.g. nginx or node). */
     private Set<String> tenantImageRepos() {
         Set<String> repos = new HashSet<>();
@@ -237,18 +246,5 @@ public class DockerJanitor {
     private String namespace() {
         String ns = settings.get(PlatformSettingsService.DOCKERHUB_NAMESPACE);
         return ns == null ? null : ns.trim().toLowerCase(Locale.ROOT);
-    }
-
-    private static boolean isLeftoverHelper(Map<?, ?> c) {
-        if (!(c.get("Labels") instanceof Map<?, ?> labels)) return false;
-        return "volume-wipe".equals(labels.get("cloudbase.temp")) || "isolation-probe".equals(labels.get("cloudbase.role"));
-    }
-
-    private static String firstName(Map<?, ?> c) {
-        if (c.get("Names") instanceof List<?> names && !names.isEmpty()) {
-            String n = String.valueOf(names.get(0));
-            return n.startsWith("/") ? n.substring(1) : n;
-        }
-        return "";
     }
 }

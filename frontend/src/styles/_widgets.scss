@@ -94,19 +94,6 @@
   margin-bottom: 10px;
 }
 
-.skeleton-footer {
-  height: 12px;
-  width: 58%;
-  margin-top: 18px;
-}
-
-.skeleton-meter {
-  height: 8px;
-  width: 100%;
-  margin: 12px 0;
-  border-radius: var(--radius);
-}
-
 .skeleton-chart {
   height: 120px;
   width: 100%;
@@ -250,11 +237,11 @@
   margin-top: 1px;
 }
 
-.cb-env-tag.p-tag {
-  font-size: 0.68rem;
-  font-weight: 600;
-  border-radius: var(--radius);
-  padding: 0.15rem 0.55rem;
+.cb-env-option-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .cb-repo-panel.p-select-overlay {
@@ -286,22 +273,8 @@
   }
 }
 
-.min-w-0 {
-  min-width: 0;
-}
-
 .cb-runtime-panel.p-select-overlay {
   min-width: min(360px, 92vw);
-}
-
-.app-copy-text {
-  cursor: pointer;
-  border-bottom: 1px dashed var(--border-strong);
-}
-
-.app-copy-text.is-copied {
-  color: var(--ok);
-  border-bottom-color: var(--ok);
 }
 
 .table-scroll {
@@ -485,7 +458,7 @@
 }
 
 /* Tags inside selects describe, they never warn. */
-.p-tag.cb-env-tag { border: 1px solid var(--border); background: var(--sunken); color: var(--text-2); font-size: 12px; font-weight: 500; }
+.cb-env-tag { padding: 0.15rem 0.55rem; border-radius: var(--radius); border: 1px solid var(--border); background: var(--sunken); color: var(--text-2); font-size: 12px; font-weight: 500; }
 .p-select.cb-env-dropdown, .p-select-overlay.cb-env-panel { background: var(--surface); }
 .p-select.cb-env-dropdown { border-color: var(--border-strong); }
 .p-select.cb-env-dropdown .p-select-label { padding-block: 0.5rem; }

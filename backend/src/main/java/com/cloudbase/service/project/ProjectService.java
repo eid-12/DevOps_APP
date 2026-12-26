@@ -93,8 +93,7 @@ public class ProjectService {
         if (replay.isPresent()) {
             return replay.get();
         }
-        quotas.assertNotAlreadyOver(user);
-        quotas.assertCanCreateProject(user);
+        quotas.requireWithinLimits(user);
 
         ProjectEntity project = projects.save(ProjectEntity.builder()
                 .id("proj-" + UUID.randomUUID().toString().substring(0, 8))

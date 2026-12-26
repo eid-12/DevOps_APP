@@ -1,66 +1,25 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { NgxSpinnerService } from 'ngx-spinner';
-import { finalize } from 'rxjs/operators';
+import { finalize } from 'rxjs';
+
+/** Quicker answers come without a flash of the overlay. */
+const SHOW_AFTER_MS = 250;
+/** Changes that show their own progress, or none. */
+const QUIET = /\/(notifications|exec|auth)(\/|$)/;
 
 let pending = 0;
-let showTimer: ReturnType<typeof setTimeout> | null = null;
+let showing: ReturnType<typeof setTimeout> | undefined;
 
-/** Background / poll URLs — never block the whole UI. */
-const SKIP_SPINNER_PARTS = [
-  '/metrics',
-  '/logs',
-  '/notifications',
-  '/notifications/unread-count',
-  '/auth/me',
-  '/domain/check',
-  '/vanity',
-  '/check-domain',
-  '/check-vanity',
-  '/deployments',
-  '/usage',
-  '/actuator',
-  '/public/app-config',
-  '/public/platform-status'
-];
+/** Covers the page while a slow change is on its way. Reading never does: pages show what they are waiting for. */
+export const loadingInterceptor: HttpInterceptorFn = (request, next) => {
+  if (request.method === 'GET' || QUIET.test(request.url)) return next(request);
 
-function shouldSkipSpinner(url: string, headers: { has(name: string): boolean }): boolean {
-  if (headers.has('X-Skip-Spinner')) return true;
-  return SKIP_SPINNER_PARTS.some(p => url.includes(p));
-}
-
-/**
- * Shows a spinner only for slow, user-facing API calls.
- * Fast responses (<250ms) and background polls never flash the overlay.
- */
-export const loadingInterceptor: HttpInterceptorFn = (req, next) => {
   const spinner = inject(NgxSpinnerService);
-
-  if (shouldSkipSpinner(req.url, req.headers)) {
-    return next(req);
-  }
-
-  pending += 1;
-  if (pending === 1 && !showTimer) {
-    // Delay so snappy requests don't freeze the screen
-    showTimer = setTimeout(() => {
-      showTimer = null;
-      if (pending > 0) {
-        spinner.show('api');
-      }
-    }, 250);
-  }
-
-  return next(req).pipe(
-    finalize(() => {
-      pending = Math.max(0, pending - 1);
-      if (pending === 0) {
-        if (showTimer) {
-          clearTimeout(showTimer);
-          showTimer = null;
-        }
-        spinner.hide('api');
-      }
-    })
-  );
+  if (pending++ === 0) showing = setTimeout(() => void spinner.show('api'), SHOW_AFTER_MS);
+  return next(request).pipe(finalize(() => {
+    if (--pending > 0) return;
+    clearTimeout(showing);
+    void spinner.hide('api');
+  }));
 };

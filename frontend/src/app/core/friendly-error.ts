@@ -69,3 +69,18 @@ function extractRaw(err: unknown): string {
   }
   return '';
 }
+
+/** Traces of the platform itself: addresses, ports, API paths, container names. */
+const INTERNAL_DETAIL =
+  /https?:\/\/|localhost|\b\d{1,3}(\.\d{1,3}){3}\b|\[[0-9a-f:]+\]|:\d{2,5}\b|\/api\/|portainer|getsockopt|exception|cb-proj-/i;
+
+/**
+ * Why a deployment failed, in words fit for the service's owner. The API already writes them that way; deployments
+ * made before it did may hold raw platform errors, which are replaced by a general message.
+ */
+export function deployFailureReason(reason: string | null | undefined): string {
+  const text = reason?.trim() ?? '';
+  return INTERNAL_DETAIL.test(text)
+    ? 'The deploy failed while starting your service. Try Redeploy; if it keeps failing, contact support.'
+    : text;
+}

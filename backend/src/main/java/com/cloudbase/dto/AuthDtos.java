@@ -5,6 +5,8 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import java.util.List;
+
 public final class AuthDtos {
 
     private AuthDtos() {
@@ -74,7 +76,7 @@ public final class AuthDtos {
     }
 
     /** Recovery codes are shown exactly once; the session is new because enabling signs out every other one. */
-    public record TwoFactorEnabledResponse(java.util.List<String> recoveryCodes, AuthResponse session) {
+    public record TwoFactorEnabledResponse(List<String> recoveryCodes, AuthResponse session) {
     }
 
     /** Frontend sends the OAuth ?code= here; secret stays on the server. */
@@ -87,7 +89,7 @@ public final class AuthDtos {
             String username,
             String displayName,
             String avatarUrl,
-            java.util.List<String> scopes
+            List<String> scopes
     ) {
     }
 

@@ -2,6 +2,7 @@ package com.cloudbase.service.domain;
 
 import org.junit.jupiter.api.Test;
 
+import java.net.IDN;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,7 +27,7 @@ class HostnamesTest {
     void internationalNamesBecomePunycode() {
         String arabic = Hostnames.normalize("متجر.السعودية");
         assertEquals(true, arabic.startsWith("xn--") && arabic.endsWith(".xn--mgberp4a5d4ar"), arabic);
-        assertEquals(arabic, java.net.IDN.toASCII("متجر.السعودية"));
+        assertEquals(arabic, IDN.toASCII("متجر.السعودية"));
         assertNull(Hostnames.problem(arabic));
     }
 

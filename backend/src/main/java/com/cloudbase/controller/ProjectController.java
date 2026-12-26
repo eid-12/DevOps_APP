@@ -4,6 +4,7 @@ import com.cloudbase.dto.ProjectDtos.CreateProjectRequest;
 import com.cloudbase.dto.ProjectDtos.UpdateProjectRequest;
 import com.cloudbase.dto.ProjectDtos.UpsertSharedVariableRequest;
 import com.cloudbase.dto.ProjectResponse;
+import com.cloudbase.dto.SharedVariableResponse;
 import com.cloudbase.entity.UserEntity;
 import com.cloudbase.service.project.ProjectService;
 import com.cloudbase.service.project.SharedVariableService;
@@ -22,7 +23,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 
 /** Projects and the variables they share with their services. */
 @RestController
@@ -68,13 +68,13 @@ public class ProjectController {
     }
 
     @GetMapping("/{projectId}/variables")
-    public List<Map<String, Object>> listVariables(@AuthenticationPrincipal UserEntity user, @PathVariable String projectId) {
+    public List<SharedVariableResponse> listVariables(@AuthenticationPrincipal UserEntity user, @PathVariable String projectId) {
         return variables.list(projectId, user);
     }
 
     @PutMapping("/{projectId}/variables")
-    public Map<String, Object> saveVariable(@AuthenticationPrincipal UserEntity user, @PathVariable String projectId,
-                                            @Valid @RequestBody UpsertSharedVariableRequest request) {
+    public SharedVariableResponse saveVariable(@AuthenticationPrincipal UserEntity user, @PathVariable String projectId,
+                                               @Valid @RequestBody UpsertSharedVariableRequest request) {
         return variables.save(projectId, user, request);
     }
 

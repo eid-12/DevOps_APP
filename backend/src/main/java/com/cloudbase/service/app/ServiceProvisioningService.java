@@ -9,7 +9,7 @@ import com.cloudbase.model.ServiceSourceType;
 import com.cloudbase.model.ServiceStatus;
 import com.cloudbase.portainer.ComposeGenerator;
 import com.cloudbase.repository.ServiceRepository;
-import com.cloudbase.service.CiBootstrapService;
+import com.cloudbase.service.ci.CiBootstrapService;
 import com.cloudbase.service.ComposeInputValidator;
 import com.cloudbase.service.PlanQuotaService;
 import com.cloudbase.service.VolumeMountValidator;
@@ -107,12 +107,9 @@ public class ServiceProvisioningService {
         ServiceSourceType type = request.sourceType();
         ResourceQuota limits = request.quota() == null ? ResourceQuota.defaultQuota() : request.quota();
         ComposeInputValidator.requireResourceLimits(limits.memoryMb(), limits.cpuMilli(), limits.storageGb());
-        quotas.assertNotAlreadyOver(user);
-        quotas.assertCanAddService(user, limits.memoryMb(),
+        quotas.requireWithinLimits(user);
+        quotas.requireRoomFor(user, limits.memoryMb(),
                 request.volume() == null ? 0 : Math.max(0, request.volume().sizeGb()), limits.cpuMilli());
-        if (type != ServiceSourceType.GITHUB) {
-            quotas.assertCanDeploy(user);
-        }
 
         ServiceEntity service = ServiceEntity.builder()
                 .id("svc-" + UUID.randomUUID().toString().substring(0, 8))

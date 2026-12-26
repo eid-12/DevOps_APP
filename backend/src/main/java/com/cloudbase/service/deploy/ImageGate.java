@@ -3,7 +3,7 @@ package com.cloudbase.service.deploy;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.UserEntity;
 import com.cloudbase.model.ServiceSourceType;
-import com.cloudbase.portainer.PortainerClient;
+import com.cloudbase.portainer.ImageClient;
 import com.cloudbase.repository.UserRepository;
 import com.cloudbase.service.ComposeInputValidator;
 import org.slf4j.Logger;
@@ -27,12 +27,12 @@ class ImageGate {
     private static final Duration GHCR_PULL_TIMEOUT = Duration.ofMinutes(5);
     private static final Duration LOOKUP_TIMEOUT = Duration.ofSeconds(8);
 
-    private final PortainerClient portainer;
+    private final ImageClient registry;
     private final UserRepository users;
     private final WebClient http;
 
-    ImageGate(PortainerClient portainer, UserRepository users, WebClient.Builder http) {
-        this.portainer = portainer;
+    ImageGate(ImageClient registry, UserRepository users, WebClient.Builder http) {
+        this.registry = registry;
         this.users = users;
         this.http = http.build();
     }
@@ -105,7 +105,7 @@ class ImageGate {
         String image = detail(service, "imageName", "");
         String tag = imageTag(service, imageTagOverride);
         try {
-            portainer.pullImageWithAuth(image, tag, owner.getGithubUsername(), owner.getGithubAccessToken(), GHCR)
+            registry.pullWithCredential(image, tag, owner.getGithubUsername(), owner.getGithubAccessToken(), GHCR)
                     .block(GHCR_PULL_TIMEOUT);
         } catch (RuntimeException e) {
             log.warn("GHCR pull of {}:{} failed: {}", image, tag, e.getMessage());
@@ -118,7 +118,7 @@ class ImageGate {
     private void requireNoSharedCredential() {
         Boolean shared;
         try {
-            shared = portainer.hasRegistryFor(GHCR).block(Duration.ofSeconds(30));
+            shared = registry.hasRegistryFor(GHCR).block(Duration.ofSeconds(30));
         } catch (RuntimeException e) {
             log.warn("GHCR registry credential check failed: {}", e.getMessage());
             shared = null;

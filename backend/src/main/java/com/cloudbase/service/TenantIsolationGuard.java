@@ -4,7 +4,9 @@ import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.model.ServiceStatus;
 import com.cloudbase.portainer.ComposeGenerator;
 import com.cloudbase.portainer.EdgeRouter;
-import com.cloudbase.portainer.PortainerClient;
+import com.cloudbase.portainer.ContainerDetails;
+import com.cloudbase.portainer.ContainerClient;
+import com.cloudbase.portainer.NetworkClient;
 import com.cloudbase.portainer.TenantIsolationVerifier;
 import com.cloudbase.repository.ServiceRepository;
 import org.slf4j.Logger;
@@ -38,18 +40,20 @@ public class TenantIsolationGuard {
     private final ServiceRepository serviceRepository;
     private final TenantIsolationVerifier verifier;
     private final EdgeRouter edge;
-    private final PortainerClient portainer;
+    private final ContainerClient containers;
+    private final NetworkClient networks;
     private final ComposeGenerator composeGenerator;
     private final NotificationService notifications;
     private final TransactionTemplate tx;
 
     public TenantIsolationGuard(ServiceRepository serviceRepository, TenantIsolationVerifier verifier, EdgeRouter edge,
-                                PortainerClient portainer, ComposeGenerator composeGenerator,
+                                ContainerClient containers, NetworkClient networks, ComposeGenerator composeGenerator,
                                 NotificationService notifications, TransactionTemplate tx) {
         this.serviceRepository = serviceRepository;
         this.verifier = verifier;
         this.edge = edge;
-        this.portainer = portainer;
+        this.containers = containers;
+        this.networks = networks;
         this.composeGenerator = composeGenerator;
         this.notifications = notifications;
         this.tx = tx;
@@ -75,7 +79,7 @@ public class TenantIsolationGuard {
     void checkProject(String projectId, List<ServiceEntity> services) {
         String network = composeGenerator.projectNetworkName(projectId);
         try {
-            portainer.ensureProjectNetwork(network, edge.edgeName(), true).block(CALL);
+            networks.ensureProjectNetwork(network, edge.edgeName()).block(CALL);
         } catch (RuntimeException e) {
             log.warn("Isolation check: project network {} not ready: {}", network, e.getMessage());
         }
@@ -93,7 +97,7 @@ public class TenantIsolationGuard {
             boolean wasRunning = running(name);
             if (wasRunning) {
                 try {
-                    portainer.stopContainer(name).block(CALL);
+                    containers.stop(name).block(CALL);
                 } catch (RuntimeException e) {
                     log.error("Isolation lost but could not stop {}: {}", name, e.getMessage());
                 }
@@ -123,7 +127,7 @@ public class TenantIsolationGuard {
                 continue;
             }
             try {
-                portainer.startContainer(name).block(CALL);
+                containers.start(name).block(CALL);
                 if (running(name)) {
                     clearQuarantine(svc);
                     log.info("Started {} after isolation was confirmed", name);
@@ -143,8 +147,7 @@ public class TenantIsolationGuard {
 
     private boolean running(String name) {
         try {
-            Map<String, Object> c = portainer.findContainer(name).block(CALL);
-            return c != null && c.get("State") instanceof Map<?, ?> st && Boolean.TRUE.equals(st.get("Running"));
+            return containers.find(name).map(ContainerDetails::isRunning).defaultIfEmpty(false).block(CALL);
         } catch (RuntimeException e) {
             return false;
         }

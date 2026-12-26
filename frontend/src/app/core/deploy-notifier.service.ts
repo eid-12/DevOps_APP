@@ -1,9 +1,9 @@
-import { Injectable, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { Subscription, filter } from 'rxjs';
 import { AuthService } from './auth.service';
-import { ProjectService } from './project.service';
+import { ProjectsApi } from './projects-api.service';
 import { RealtimeService, ServiceStatusEvent } from './realtime.service';
 
 const IN_PROGRESS = new Set(['PENDING', 'BUILDING', 'DEPLOYING']);
@@ -17,7 +17,7 @@ const REFRESH_MS = 60_000;
 @Injectable({ providedIn: 'root' })
 export class DeployNotifierService {
   private readonly auth = inject(AuthService);
-  private readonly projects = inject(ProjectService);
+  private readonly projects = inject(ProjectsApi);
   private readonly realtime = inject(RealtimeService);
   private readonly messages = inject(MessageService);
   private readonly router = inject(Router);
@@ -26,26 +26,27 @@ export class DeployNotifierService {
   private readonly lastStatus = new Map<string, string>();
   private lastRefresh = 0;
   private readonly started = signal(false);
+  /** Changes when someone signs in or out, not whenever the user is read again. */
+  private readonly userId = computed(() => (this.auth.isAuthenticated() ? this.auth.user()?.id : undefined));
 
   constructor() {
     effect(() => {
       if (!this.started()) return;
-      if (this.auth.token() && this.auth.user()) this.refresh(true);
-      else this.stopAll();
+      this.stopAll();
+      if (this.userId()) this.refresh(true);
     });
     this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => {
       if (this.started()) this.refresh(false);
     });
   }
 
-  /** Called once by the signed-in layout. */
-  start() {
+  /** Called once by the page frame. */
+  start(): void {
     this.started.set(true);
   }
 
-  private refresh(force: boolean) {
-    if (!this.auth.token() || !this.auth.user()) return;
-    if (!force && Date.now() - this.lastRefresh < REFRESH_MS) return;
+  private refresh(force: boolean): void {
+    if (!this.userId() || (!force && Date.now() - this.lastRefresh < REFRESH_MS)) return;
     this.lastRefresh = Date.now();
     this.projects.list().subscribe({
       next: list => {
@@ -70,7 +71,7 @@ export class DeployNotifierService {
     });
   }
 
-  private onStatus(projectId: string, e: ServiceStatusEvent) {
+  private onStatus(projectId: string, e: ServiceStatusEvent): void {
     const before = this.lastStatus.get(e.serviceId);
     this.lastStatus.set(e.serviceId, e.status);
     if (before === e.status) return;
@@ -89,7 +90,7 @@ export class DeployNotifierService {
     }
   }
 
-  private stopAll() {
+  private stopAll(): void {
     this.watched.forEach(s => s.unsubscribe());
     this.watched.clear();
     this.lastStatus.clear();

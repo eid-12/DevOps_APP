@@ -124,8 +124,11 @@ try {
   await user.getByRole('button', { name: 'Settings', exact: true }).click();
   const branch = user.locator('label:has-text("Branch") + input, label:has-text("Branch") ~ input').first();
   await branch.fill('release');
-  await user.getByRole('button', { name: /^Save/ }).first().click();
-  await user.waitForTimeout(1500);
+  // Changing the branch also updates the repository's workflow, so the answer can take a few seconds.
+  await Promise.all([
+    user.waitForResponse(r => r.request().method() !== 'GET' && r.url().endsWith('/services/' + gh.id), { timeout: 20000 }),
+    user.getByRole('button', { name: /^Save/ }).first().click()
+  ]);
   const saved = await api('GET', '/api/projects/services/' + gh.id, undefined, token);
   check('GitHub service settings save succeeds from the UI', saved.sourceDetails.branch === 'release');
   await shot(user, '03-github-settings');

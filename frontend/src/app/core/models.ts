@@ -2,7 +2,6 @@ export type UserRole = 'ADMIN' | 'USER';
 export type AccountStatus = 'PENDING_ACTIVATION' | 'ACTIVE' | 'SUSPENDED';
 export type ProjectStatus = 'ACTIVE' | 'ARCHIVED';
 export type ServiceRuntime = 'node' | 'java' | 'python' | 'go' | 'dotnet' | 'php' | 'rust' | 'other';
-export type ProjectEnvironment = 'production' | 'staging' | 'development';
 export type ServiceStatus = 'PENDING' | 'BUILDING' | 'DEPLOYING' | 'RUNNING' | 'STOPPED' | 'FAILED' | 'CRASHED';
 export type ServiceSourceType = 'GITHUB' | 'DOCKER' | 'DATABASE';
 export type DatabaseType = 'POSTGRESQL' | 'MYSQL' | 'REDIS' | 'MONGODB';
@@ -87,7 +86,7 @@ export interface TwoFactorEnabled {
   session: AuthResponse;
 }
 
-/** A Project is a logical canvas that contains multiple Services */
+/** A project groups the services (apps and databases) that belong together. */
 export interface Project {
   id: string;
   ownerId: string;
@@ -95,10 +94,9 @@ export interface Project {
   name: string;
   description: string;
   status: ProjectStatus;
-  environment: ProjectEnvironment;
   createdAt: string;
   services: Service[];
-  sharedVariables?: SharedVariable[];
+  sharedVariables: SharedVariable[];
 }
 
 export interface SharedVariable {
@@ -124,16 +122,8 @@ export interface InAppNotification {
 export interface PlanInfo {
   name: string;
   priceLabel: string;
-  projectsLimit: number;
-  servicesLimit: number;
   memoryMbLimit: number;
   storageGbLimit: number;
-  deploymentsLimit: number;
-  projectsUnlimited?: boolean;
-  servicesUnlimited?: boolean;
-  deploymentsUnlimited?: boolean;
-  customDomains: boolean;
-  prioritySupport: boolean;
 }
 
 export interface GitHubSourceDetails {
@@ -167,7 +157,7 @@ export interface DockerSourceDetails {
   imageName: string;
   imageTag: string;
   registryUrl?: string;
-  /** Container listen port (NPM / health). Defaults to 8080 on backend if omitted. */
+  /** The port the container listens on; the API assumes 8080 when it is missing. */
   containerPort?: number;
   /** Optional override of image CMD/ENTRYPOINT. */
   startCommand?: string;
@@ -178,6 +168,12 @@ export interface DatabaseSourceDetails {
   serviceName: string;
   containerPort?: number;
 }
+
+/** A service's source: the type decides what its details hold, so checking the type is enough to use them. */
+export type ServiceSource =
+  | { sourceType: 'GITHUB'; sourceDetails: GitHubSourceDetails }
+  | { sourceType: 'DOCKER'; sourceDetails: DockerSourceDetails }
+  | { sourceType: 'DATABASE'; sourceDetails: DatabaseSourceDetails };
 
 export type ServiceSourceDetails = GitHubSourceDetails | DockerSourceDetails | DatabaseSourceDetails;
 
@@ -195,25 +191,25 @@ export interface VolumeMount {
 }
 
 export interface ResourceQuota {
-  memorymb: number;
+  memoryMb: number;
   cpuMilli: number;
   storageGb: number;
 }
 
-/** A Service is one running entity inside a Project */
-export interface Service {
+/** One app or database inside a project. */
+export type Service = ServiceBase & ServiceSource;
+
+interface ServiceBase {
   id: string;
   projectId: string;
   name: string;
-  sourceType: ServiceSourceType;
-  sourceDetails: ServiceSourceDetails;
   runtime: ServiceRuntime;
   status: ServiceStatus;
   /** Opaque platform host, e.g. cloudbase8472.cloudbase.website (not user-editable). */
   subdomain?: string;
   /** Optional bring-your-own hostname (e.g. app.example.com). */
   customDomain?: string;
-  /** Port the container listens on (used by NPM / compose). */
+  /** The port the container listens on. */
   containerPort?: number;
   containerName?: string;
   envVars: EnvironmentVariable[];
@@ -227,8 +223,6 @@ export interface Service {
   customDomainRequestedAt?: string;
   volume?: VolumeMount;
   quota: ResourceQuota;
-  cpuUsage: number;
-  ramUsageMb: number;
   latestDeploymentId?: string;
   createdAt: string;
 }
@@ -261,167 +255,86 @@ export interface ServiceLogLine {
   stream?: string;
 }
 
-export interface TerminalLine {
-  id: string;
-  type: 'input' | 'output' | 'system' | 'error';
-  text: string;
-}
-
-/** DTO for creating a new project */
 export interface CreateProjectRequest {
   name: string;
   description: string;
-  environment?: ProjectEnvironment;
 }
 
-/** DTO for updating a project */
 export interface UpdateProjectRequest {
   name?: string;
   description?: string;
   status?: ProjectStatus;
-  environment?: ProjectEnvironment;
 }
 
-/** DTO for adding a service to a project */
-export interface CreateServiceRequest {
-  projectId: string;
+export type CreateServiceRequest = ServiceSource & {
   name: string;
-  sourceType: ServiceSourceType;
-  sourceDetails: ServiceSourceDetails;
-  runtime?: ServiceRuntime;
-  envVars?: EnvironmentVariable[];
+  envVars: EnvironmentVariable[];
+  quota: ResourceQuota;
   volume?: VolumeMount;
-  quota?: Partial<ResourceQuota>;
-}
+};
 
-/** DTO for updating an existing service */
 export interface UpdateServiceRequest {
   name?: string;
   sourceDetails?: ServiceSourceDetails;
-  runtime?: ServiceRuntime;
-  quota?: Partial<ResourceQuota>;
-  volume?: VolumeMount | null;
+  quota?: ResourceQuota;
+  volume?: VolumeMount;
   removeVolume?: boolean;
 }
 
-export interface InfrastructureOverview {
-  portainerStatus: string;
-  nginxProxyManagerStatus: string;
-  cloudflareTunnelStatus: string;
-  /** CloudBase services currently RUNNING */
-  activeContainers: number;
-  hostCpuUsage: string;
-  hostRamUsage: string;
-  endpointId?: number | null;
-  endpointName?: string | null;
-  runningContainers?: number | null;
-  totalContainers?: number | null;
-  healthyContainers?: number | null;
-  unhealthyContainers?: number | null;
-  stacks?: number | null;
-  images?: number | null;
-  volumes?: number | null;
-  dockerVersion?: string | null;
-  error?: string | null;
+export interface SaveSharedVariableRequest {
+  /** Absent when the variable is new. */
+  id?: string;
+  key: string;
+  value: string;
+  isSecret: boolean;
+  serviceIds: string[];
 }
 
-/** Admin infrastructure cards — mapped from GET /api/admin/infrastructure. */
-export interface PortainerHostMetrics {
-  connected: boolean;
-  endpointId: number;
-  endpointName: string;
-  runningContainers: number;
-  totalContainers: number;
-  healthyContainers: number;
-  unhealthyContainers: number;
-  stacks: number;
-  images: number;
-  volumes: number;
-  totalCpu: number;
-  totalMemoryGb: number;
-  dockerVersion: string;
+/** Whether a hostname can be used by a service, and why not. */
+export interface HostnameAvailability {
+  domain: string;
+  available: boolean;
+  reason: string;
+}
+
+/** The one name of their own (name.cloudbase.website) an account can hold. */
+export interface VanityStatus {
+  baseDomain: string;
+  limitPerAccount: number;
+  claimedSlug?: string | null;
+  claimedFqdn?: string | null;
+  claimedServiceId?: string | null;
+  thisServiceHoldsVanity: boolean;
+}
+
+export type MetricsRange = '1h' | '6h' | '1d' | '7d' | '30d';
+
+export interface MetricsSample {
+  /** Epoch milliseconds. */
+  t: number;
+  cpuPercent: number;
+  memoryUsageMb: number;
+}
+
+export interface ServiceMetrics {
+  available: boolean;
   error?: string;
+  cpuPercent?: number;
+  memoryUsageMb?: number;
+  memoryLimitMb?: number;
+  history?: MetricsSample[];
 }
 
-export type AuditAction =
-  | 'PROJECT_CREATED'
-  | 'SERVICE_CREATED'
-  | 'SERVICE_DEPLOYED'
-  | 'SERVICE_STOPPED'
-  | 'SERVICE_DELETED'
-  | 'DEPLOY_ACCESS_ENABLED'
-  | 'DEPLOY_ACCESS_DISABLED'
-  | 'ACCOUNT_ACTIVATED'
-  | 'ACCOUNT_SUSPENDED'
-  | 'PASSWORD_RESET_SENT'
-  | 'ROLE_CHANGED'
-  | 'HOSTING_SETTINGS_UPDATED';
-
-export interface AuditLogEntry {
-  id: string;
-  timestamp: string;
-  actorName: string;
-  actorEmail: string;
-  action: AuditAction;
-  target: string;
-  details: string;
+/** How to reach a database service from inside its project. */
+export interface DatabaseConnection {
+  dbType: DatabaseType;
+  host: string;
+  port: string;
+  password: string;
+  url: string;
+  /** The variable to add to an app service; refers to the password instead of containing it. */
+  appVariable?: string;
+  database?: string;
+  username?: string;
+  jdbcUrl?: string;
 }
-
-/** Admin hosting/integration settings (secrets masked on read). */
-export interface HostingSettings {
-  portainerUrl: string;
-  portainerApiKeyConfigured: boolean;
-  portainerApiKeyHint: string;
-  portainerEndpointId: string;
-  npmEnabled: boolean;
-  npmUrl: string;
-  npmEmail: string;
-  npmPasswordConfigured: boolean;
-  npmPasswordHint: string;
-  npmCertificateId: string;
-  npmSslForced: boolean;
-  githubClientId: string;
-  githubClientSecretConfigured: boolean;
-  githubClientSecretHint: string;
-  githubRedirectUri: string;
-  githubScopes: string;
-  githubWebhookSecretConfigured: boolean;
-  githubWebhookSecretHint: string;
-  dockerHubUsername: string;
-  dockerHubTokenConfigured: boolean;
-  dockerHubTokenHint: string;
-  dockerHubNamespace: string;
-  baseDomain: string;
-  publicApiUrl: string;
-  dockerNetwork: string;
-  volumeRoot: string;
-  cfAccessClientId: string;
-  cfAccessClientSecretConfigured: boolean;
-  cfAccessClientSecretHint: string;
-}
-
-export type HostingSettingsUpdate = Partial<{
-  portainerUrl: string;
-  portainerApiKey: string;
-  portainerEndpointId: string;
-  npmEnabled: boolean;
-  npmUrl: string;
-  npmEmail: string;
-  npmPassword: string;
-  npmCertificateId: string;
-  npmSslForced: boolean;
-  githubClientId: string;
-  githubClientSecret: string;
-  githubRedirectUri: string;
-  githubScopes: string;
-  githubWebhookSecret: string;
-  dockerHubUsername: string;
-  dockerHubToken: string;
-  dockerHubNamespace: string;
-  baseDomain: string;
-  publicApiUrl: string;
-  dockerNetwork: string;
-  volumeRoot: string;
-  cfAccessClientId: string;
-  cfAccessClientSecret: string;
-}>;

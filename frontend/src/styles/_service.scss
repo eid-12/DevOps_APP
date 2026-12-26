@@ -105,6 +105,7 @@
 }
 
 .svc-panel-grid {
+  > * { display: grid; }
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
@@ -138,45 +139,6 @@
   margin-bottom: 12px;
 
   h3 { margin: 0; }
-}
-
-.status-feedback-row {
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-}
-
-.status-feedback-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text);
-  background: var(--tint);
-  border: 1px solid var(--border);
-}
-
-.status-feedback-body {
-  flex: 1;
-  min-width: 0;
-
-  h3 {
-    margin: 0 0 6px;
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--text);
-  }
-
-  > p {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--text);
-  }
 }
 
 .status-feedback-detail {
@@ -620,12 +582,6 @@
     line-height: 1.45;
   }
 
-  .confirm-delete-hint {
-    margin: 0 0 14px;
-    font-size: 13px;
-    line-height: 1.45;
-  }
-
   .confirm-delete-name {
     color: var(--text);
     font-family: var(--font-mono);
@@ -931,11 +887,6 @@ form.ng-submitted input.ng-invalid {
   border-color: var(--danger-line) !important;
 }
 
-.account-pwd-form input[type='password'],
-.account-pwd-form input[type='text'] {
-  width: 100%;
-}
-
 .account-2fa {
   padding-top: 14px;
   border-top: 1px solid var(--border);
@@ -1067,12 +1018,13 @@ form.ng-submitted input.ng-invalid {
   margin-bottom: 16px;
   border-inline-start: 6px solid var(--border-strong);
 
+  h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: var(--text); }
+  > p { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+
   &[data-tone='wait'], &[data-tone='info'] { border-inline-start-color: var(--busy); }
   &[data-tone='warn'] { border-inline-start-color: var(--warn); }
   &[data-tone='error'] { border-inline-start-color: var(--danger); }
 }
-.status-feedback-row { display: block; }
-.status-feedback-icon { display: none; }
 
 /* ── Meters ── */
 .metric-row { display: grid; gap: 18px; }
@@ -1098,8 +1050,6 @@ form.ng-submitted input.ng-invalid {
 .metrics-line-disk { stroke: var(--warn); }
 .metrics-legend { display: flex; align-items: center; gap: 16px; margin-top: 10px; color: var(--text-2); font-size: 13px;
   .dot { display: inline-block; width: 10px; height: 10px; margin-inline-end: 6px; }
-  .dot-cpu { background: var(--ink); }
-  .dot-mem { background: var(--busy); }
 }
 .metrics-ranges { display: inline-flex; border: 1px solid var(--border-strong); }
 .metrics-range-btn { padding: 6px 12px; border: 0; background: var(--surface); color: var(--text-2); font-size: 13px; font-weight: 600; cursor: pointer;
@@ -1150,7 +1100,8 @@ form.ng-submitted input.ng-invalid {
 
 .rollback-summary { display: grid; gap: 8px; padding: 12px 14px; background: var(--sunken); }
 .rollback-summary-row { display: flex; justify-content: space-between; gap: 12px;
-  span { color: var(--muted); }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
 }
 
 /* ── Admin: host readings ── */
@@ -1171,7 +1122,6 @@ form.ng-submitted input.ng-invalid {
   p { max-width: 62ch; margin: 4px 0 0; color: var(--text-2); }
 }
 .guide-number { align-self: start; color: var(--muted); font-family: $font-label; font-size: 1.5rem; font-weight: 600; line-height: 1.1; }
-.account-message { display: block; margin-bottom: 16px; }
 
 @media (max-width: $bp-md) {
   .guide-step { grid-template-columns: 28px minmax(0, 1fr);
@@ -1181,6 +1131,7 @@ form.ng-submitted input.ng-invalid {
 
 /* ── Spacing between stacked form fields ── */
 .svc-panel form > .field + .field,
+.svc-panel form > app-password-field + app-password-field,
 .panel-pad form > .field + .field,
 .settings-pane > .field:not([class*='field-gap']) + .field { margin-top: 14px; }
 .panel-pad form > .btn { margin-top: 16px; }

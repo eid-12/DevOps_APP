@@ -4,6 +4,7 @@ import com.cloudbase.entity.UserEntity;
 import com.cloudbase.model.AccountStatus;
 import com.cloudbase.model.UserRole;
 import com.cloudbase.repository.UserRepository;
+import com.cloudbase.security.PasswordPolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -55,7 +56,7 @@ public class BootstrapAdminRunner implements ApplicationRunner {
         if (password.length() < 8) {
             throw new IllegalStateException("CLOUDBASE_BOOTSTRAP_ADMIN_PASSWORD must be at least 8 characters.");
         }
-        if (com.cloudbase.security.PasswordPolicy.exceedsBcryptLimit(password)) {
+        if (PasswordPolicy.exceedsBcryptLimit(password)) {
             throw new IllegalStateException("CLOUDBASE_BOOTSTRAP_ADMIN_PASSWORD must be at most 72 bytes.");
         }
 

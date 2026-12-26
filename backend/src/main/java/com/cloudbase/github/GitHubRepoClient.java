@@ -2,6 +2,8 @@ package com.cloudbase.github;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -20,6 +22,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * GitHub Contents + Hooks APIs used for CloudBase CI bootstrap (B2).
@@ -41,9 +45,9 @@ public class GitHubRepoClient {
     }
 
     /** {@code github.api-url} lets an isolated lab answer GitHub API calls with a stand-in. */
-    @org.springframework.beans.factory.annotation.Autowired
+    @Autowired
     public GitHubRepoClient(WebClient.Builder webClientBuilder,
-                            @org.springframework.beans.factory.annotation.Value("${github.api-url:https://api.github.com}") String apiBase) {
+                            @Value("${github.api-url:https://api.github.com}") String apiBase) {
         this.webClient = webClientBuilder.build();
         this.apiBase = apiBase.replaceAll("/+$", "");
     }
@@ -66,7 +70,7 @@ public class GitHubRepoClient {
         // The host must be github.com itself (not "notgithub.com/..." or "evil.com/?github.com/..."), and owner and
         // repository must be GitHub names: they go into API paths called with the user's token, so "..", "%2e" or
         // extra segments must never reach a URL.
-        java.util.regex.Matcher m = GITHUB_URL.matcher(u);
+        Matcher m = GITHUB_URL.matcher(u);
         if (!m.matches()) {
             throw GitHubOAuthException.badRequest("bad_repo",
                     "Enter a GitHub repository like https://github.com/owner/repo");
@@ -89,9 +93,9 @@ public class GitHubRepoClient {
     }
 
     /** https://github.com/owner/repo, optionally with a trailing /tree/branch or similar path the UI may paste. */
-    private static final java.util.regex.Pattern GITHUB_URL = java.util.regex.Pattern.compile(
+    private static final Pattern GITHUB_URL = Pattern.compile(
             "^(?:(?:https?://)?(?:www\\.)?github\\.com/)?([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100})(?:/[^?#]*)?(?:[?#].*)?$",
-            java.util.regex.Pattern.CASE_INSENSITIVE);
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * Whether the token's user may push to the repository, as GitHub reports it in {@code permissions.push}

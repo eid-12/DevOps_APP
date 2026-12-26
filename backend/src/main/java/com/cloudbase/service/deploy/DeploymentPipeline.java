@@ -7,7 +7,10 @@ import com.cloudbase.model.ServiceSourceType;
 import com.cloudbase.model.ServiceStatus;
 import com.cloudbase.portainer.ComposeGenerator;
 import com.cloudbase.portainer.EdgeRouter;
-import com.cloudbase.portainer.PortainerClient;
+import com.cloudbase.portainer.PortainerStack;
+import com.cloudbase.portainer.StackClient;
+import com.cloudbase.portainer.ContainerClient;
+import com.cloudbase.portainer.NetworkClient;
 import com.cloudbase.portainer.TenantIsolationVerifier;
 import com.cloudbase.repository.DeploymentRepository;
 import com.cloudbase.repository.ServiceRepository;
@@ -22,6 +25,7 @@ import org.springframework.core.task.TaskRejectedException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import reactor.core.Exceptions;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
@@ -51,7 +55,9 @@ class DeploymentPipeline {
     private final ImageGate images;
     private final AppHealthProbe probe;
     private final ComposeGenerator compose;
-    private final PortainerClient portainer;
+    private final StackClient stacks;
+    private final ContainerClient containers;
+    private final NetworkClient networks;
     private final EdgeRouter edge;
     private final TenantIsolationVerifier isolation;
     private final TenantRoutingService routing;
@@ -66,7 +72,7 @@ class DeploymentPipeline {
 
     DeploymentPipeline(DeploymentRepository deployments, ServiceRepository services, DeploymentRecorder recorder,
                        ServiceVariableResolver variables, ImageGate images, AppHealthProbe probe,
-                       ComposeGenerator compose, PortainerClient portainer, EdgeRouter edge,
+                       ComposeGenerator compose, StackClient stacks, ContainerClient containers, NetworkClient networks, EdgeRouter edge,
                        TenantIsolationVerifier isolation, TenantRoutingService routing, PlatformDomainService domains,
                        ContainerRuntimeService runtime, DeployOutcomeNotifier notifier, DockerJanitor janitor,
                        DeployWorker worker, ServiceLocks locks, TransactionTemplate transactions,
@@ -78,7 +84,9 @@ class DeploymentPipeline {
         this.images = images;
         this.probe = probe;
         this.compose = compose;
-        this.portainer = portainer;
+        this.stacks = stacks;
+        this.containers = containers;
+        this.networks = networks;
         this.edge = edge;
         this.isolation = isolation;
         this.routing = routing;
@@ -141,7 +149,7 @@ class DeploymentPipeline {
                 log.info("Deployment {} interrupted by shutdown; it resumes after the restart", deploymentId);
                 return;
             }
-            Throwable cause = reactor.core.Exceptions.unwrap(e);
+            Throwable cause = Exceptions.unwrap(e);
             fail(serviceId, deploymentId, cause.getMessage() == null ? cause.toString() : cause.getMessage());
         }
     }
@@ -193,7 +201,7 @@ class DeploymentPipeline {
     private void prepareNetwork(ServiceEntity service) {
         String network = compose.projectNetworkName(service.getProject().getId());
         edge.ensureEdge()
-                .then(portainer.ensureProjectNetwork(network, edge.edgeName(), true))
+                .then(networks.ensureProjectNetwork(network, edge.edgeName()))
                 .block(NETWORK_TIMEOUT);
         TenantIsolationVerifier.Outcome outcome = isolation.verify(network);
         if (outcome.result() != TenantIsolationVerifier.Result.PROTECTED) {
@@ -206,15 +214,15 @@ class DeploymentPipeline {
     private void startStack(Job job) {
         ServiceEntity service = job.service();
         String deploymentId = job.deployment().getId();
-        Map<String, Object> stack = portainer.upsertStack(StackNames.of(service), job.deployment().getComposeSnapshot(),
+        PortainerStack stack = stacks.upsert(StackNames.of(service), job.deployment().getComposeSnapshot(),
                 job.env(), service.getPortainerStackId(), ImageGate.stackShouldPull(service)).block(STACK_TIMEOUT);
-        recorder.stackAccepted(service.getId(), deploymentId, stackId(stack));
+        recorder.stackAccepted(service.getId(), deploymentId, stack == null ? null : stack.id());
         requireWanted(deploymentId, true);
         deploying(deploymentId, "Container created. Waiting for it to run…");
         String container = compose.resolveContainerName(service);
-        portainer.waitUntilRunning(container, START_CHECKS, START_CHECK_DELAY_MS).block(START_TIMEOUT);
+        containers.waitUntilRunning(container, START_CHECKS, START_CHECK_DELAY_MS).block(START_TIMEOUT);
         // An app that crashes on start runs for a moment before Docker restarts it: look again before calling it running.
-        Mono.delay(settleTime).then(portainer.waitUntilRunning(container, 1, START_CHECK_DELAY_MS)).block(START_TIMEOUT);
+        Mono.delay(settleTime).then(containers.waitUntilRunning(container, 1, START_CHECK_DELAY_MS)).block(START_TIMEOUT);
     }
 
     /** Gives an app its public address; one built from GitHub must also answer there before the deploy counts. */
@@ -274,7 +282,4 @@ class DeploymentPipeline {
         recorder.stage(deploymentId, DeploymentStatus.DEPLOYING, "deploying", message);
     }
 
-    private static Integer stackId(Map<String, Object> stack) {
-        return stack != null && stack.get("Id") instanceof Number id ? id.intValue() : null;
-    }
 }

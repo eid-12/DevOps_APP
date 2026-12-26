@@ -1,5 +1,6 @@
 package com.cloudbase.service.app;
 
+import com.cloudbase.dto.RuntimeDtos.DatabaseConnection;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.UserEntity;
 import com.cloudbase.model.DatabaseType;
@@ -13,8 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * How an app in the same project connects to a database. Host, port and schema come from the same definitions as the
@@ -33,7 +32,7 @@ public class DatabaseConnectionService {
         this.compose = compose;
     }
 
-    public Map<String, String> connectionOf(String serviceId, UserEntity user) {
+    public DatabaseConnection connectionOf(String serviceId, UserEntity user) {
         ServiceEntity service = access.service(serviceId, user);
         if (service.getSourceType() != ServiceSourceType.DATABASE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a database service");
@@ -42,12 +41,11 @@ public class DatabaseConnectionService {
     }
 
     /**
-     * "url" is the standard form most apps read (Node, Python, Go, PHP); Java gets "jdbcUrl". "appVariable" is a line
-     * to paste into an app's variables: it references the password instead of copying it, and CloudBase fills it in at
-     * deploy time (see ServiceVariableResolver). It uses the pinned host name, not the display name, so it keeps
-     * working after the database is renamed.
+     * The variable refers to the password instead of copying it; CloudBase fills it in at deploy time (see
+     * ServiceVariableResolver). It uses the pinned host name, not the display name, so it keeps working after the
+     * database is renamed.
      */
-    Map<String, String> describe(ServiceEntity service) {
+    DatabaseConnection describe(ServiceEntity service) {
         DatabaseType type = DatabaseType.valueOf(String.valueOf(
                 SourceDetails.of(service).getOrDefault("dbType", "POSTGRESQL")));
         String host = ComposeGenerator.serviceHostName(service);
@@ -77,24 +75,14 @@ public class DatabaseConnectionService {
             case REDIS -> "REDIS_URL=";
         };
 
-        Map<String, String> info = new LinkedHashMap<>();
-        info.put("dbType", type.name());
-        info.put("host", host);
-        info.put("containerName", service.getContainerName() != null
-                ? service.getContainerName() : compose.resolveContainerName(service));
-        info.put("port", String.valueOf(port));
-        info.put("internal", "true");
-        if (type == DatabaseType.POSTGRESQL || type == DatabaseType.MYSQL) {
-            info.put("database", database);
-            info.put("jdbcUrl", "jdbc:" + scheme + host + ":" + port + "/" + database);
-        }
-        if (type != DatabaseType.REDIS) {
-            info.put("username", USER);
-        }
-        info.put("password", password);
-        info.put("url", scheme + credentials + urlEncode(password) + address);
-        info.put("appVariable", variable + scheme + credentials + "${{" + host + "." + passwordKey + "}}" + address);
-        return info;
+        boolean relational = type == DatabaseType.POSTGRESQL || type == DatabaseType.MYSQL;
+        return new DatabaseConnection(type.name(), host, String.valueOf(port),
+                relational ? database : null,
+                type == DatabaseType.REDIS ? null : USER,
+                password,
+                scheme + credentials + urlEncode(password) + address,
+                relational ? "jdbc:" + scheme + host + ":" + port + "/" + database : null,
+                variable + scheme + credentials + "${{" + host + "." + passwordKey + "}}" + address);
     }
 
     /** A password chosen by the user may contain characters that would break a connection URL. */

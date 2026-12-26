@@ -1,158 +1,70 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { environment } from '../../environments/environment';
+import { environment } from '@env/environment';
 import { AppConfigService } from './app-config.service';
+import { GitHubRepo } from './models';
 
 const STATE_KEY = 'cloudbase.github.oauth.state';
-const PENDING_KEY = 'cloudbase.github.oauth.pending';
-
-export interface GitHubOAuthPending {
-  code: string;
-  state: string;
-  receivedAt: string;
-}
-
-export interface GitHubProfileFromApi {
-  username: string;
-  displayName?: string | null;
-  avatarUrl?: string | null;
-  scopes?: string[];
-}
 
 /**
- * Frontend GitHub OAuth:
- * 1) Redirect to GitHub authorize
- * 2) Capture ?code= on /auth/github/callback
- * 3) POST code → backend /api/auth/github/exchange (secret stays on server)
- *
- * Note: GitHub always reuses the browser's signed-in user. Switching accounts
- * requires signing out of GitHub itself (CloudBase cannot override that session).
+ * Connecting a GitHub account: the browser goes to GitHub, comes back with a code, and the API exchanges it (the
+ * client secret never leaves the server). GitHub always uses the account that is signed in to it in this browser, so
+ * connecting another one takes signing out of GitHub first.
  */
 @Injectable({ providedIn: 'root' })
 export class GitHubOAuthService {
   private readonly http = inject(HttpClient);
-  private readonly appConfig = inject(AppConfigService);
-  private readonly apiBase = environment.apiBaseUrl || '/api';
-  private readonly pendingState = signal<GitHubOAuthPending | null>(this.readPending());
+  private readonly config = inject(AppConfigService);
+  private readonly api = `${environment.apiBaseUrl || '/api'}/auth/github`;
 
-  readonly pending = computed(() => this.pendingState());
-  readonly hasPendingCode = computed(() => !!this.pendingState()?.code);
-
-  get clientId(): string {
-    return this.appConfig.githubClientId();
-  }
-
-  get redirectUri(): string {
-    return this.appConfig.githubRedirectUri();
-  }
-
-  get scopes(): string {
-    return this.appConfig.githubScopes();
-  }
+  readonly logoutUrl = 'https://github.com/logout';
 
   isConfigured(): boolean {
-    return this.appConfig.githubConfigured();
+    return this.config.githubConfigured();
   }
 
-  /** GitHub sign-out page (user must confirm). */
-  logoutUrl(): string {
-    return 'https://github.com/logout';
+  /** Where a GitHub user withdraws the access they gave to CloudBase. */
+  revokeUrl(): string {
+    return `https://github.com/settings/connections/applications/${encodeURIComponent(this.config.githubClientId())}`;
   }
 
-  /** Revoke this OAuth App for the current GitHub user. */
-  revokeAppUrl(): string {
-    const id = this.clientId;
-    return id
-      ? `https://github.com/settings/connections/applications/${encodeURIComponent(id)}`
-      : 'https://github.com/settings/applications';
-  }
-
-  /**
-   * Start GitHub OAuth (authorize URL).
-   * Does not clear the browser GitHub session — call {@link logoutUrl} first when switching accounts.
-   */
-  startLogin(_opts?: { forceAccountPick?: boolean }): void {
+  /** Leaves for GitHub. The random state ties the answer to this browser. */
+  startLogin(): void {
     if (!this.isConfigured()) {
-      throw new Error('GitHub OAuth is not configured. An admin must set the Client ID under Hosting.');
+      throw new Error('GitHub cannot be connected yet. An administrator has to set it up first.');
     }
-
-    const state = this.createState();
+    const state = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
     sessionStorage.setItem(STATE_KEY, state);
-
     const authorize = new URL('https://github.com/login/oauth/authorize');
-    authorize.searchParams.set('client_id', this.clientId);
-    authorize.searchParams.set('redirect_uri', this.redirectUri);
-    authorize.searchParams.set('scope', this.scopes);
-    authorize.searchParams.set('state', state);
-    authorize.searchParams.set('allow_signup', 'true');
-
-    window.location.assign(authorize.toString());
+    authorize.search = new URLSearchParams({
+      client_id: this.config.githubClientId(),
+      redirect_uri: this.config.githubRedirectUri(),
+      scope: this.config.githubScopes(),
+      state,
+      allow_signup: 'true'
+    }).toString();
+    window.location.assign(authorize);
   }
 
-  openLogoutTab(): void {
-    window.open(this.logoutUrl(), '_blank', 'noopener,noreferrer');
-  }
-
-  openRevokeTab(): void {
-    window.open(this.revokeAppUrl(), '_blank', 'noopener,noreferrer');
-  }
-
-  captureCallback(params: { code: string | null; state: string | null; error: string | null }): GitHubOAuthPending {
-    if (params.error) {
-      this.clearPending();
-      throw new Error(params.error);
-    }
-    if (!params.code) {
-      throw new Error('GitHub did not return an authorization code.');
-    }
-
+  /** The code GitHub sent back, once it is certain that this browser asked for it. */
+  readAnswer(answer: { code?: string; state?: string; error?: string }): string {
     const expected = sessionStorage.getItem(STATE_KEY);
-    if (!expected || !params.state || expected !== params.state) {
-      this.clearPending();
-      throw new Error('OAuth state mismatch — possible CSRF. Start Connect with GitHub again.');
-    }
-
-    const pending: GitHubOAuthPending = {
-      code: params.code,
-      state: params.state,
-      receivedAt: new Date().toISOString()
-    };
-
     sessionStorage.removeItem(STATE_KEY);
-    sessionStorage.setItem(PENDING_KEY, JSON.stringify(pending));
-    this.pendingState.set(pending);
-    return pending;
-  }
-
-  /** POST { code } → backend → real GitHub username + avatar (uses client secret server-side). */
-  exchangeCode(code: string): Observable<GitHubProfileFromApi> {
-    return this.http.post<GitHubProfileFromApi>(`${this.apiBase}/auth/github/exchange`, { code });
-  }
-
-  getPendingForBackend(): GitHubOAuthPending | null {
-    return this.pendingState() ?? this.readPending();
-  }
-
-  clearPending(): void {
-    sessionStorage.removeItem(PENDING_KEY);
-    sessionStorage.removeItem(STATE_KEY);
-    this.pendingState.set(null);
-  }
-
-  private createState(): string {
-    const bytes = new Uint8Array(24);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-  }
-
-  private readPending(): GitHubOAuthPending | null {
-    try {
-      const raw = sessionStorage.getItem(PENDING_KEY);
-      if (!raw) return null;
-      return JSON.parse(raw) as GitHubOAuthPending;
-    } catch {
-      return null;
+    if (answer.error) throw new Error(answer.error);
+    if (!answer.code || !expected || answer.state !== expected) {
+      throw new Error('GitHub’s answer does not belong to a request from this browser. Connect GitHub again.');
     }
+    return answer.code;
+  }
+
+  /** Links the GitHub account to the signed-in user. */
+  exchangeCode(code: string): Observable<{ username: string }> {
+    return this.http.post<{ username: string }>(`${this.api}/exchange`, { code });
+  }
+
+  /** The repositories the connected account can use. */
+  listRepositories(): Observable<GitHubRepo[]> {
+    return this.http.get<GitHubRepo[]>(`${this.api}/repos`);
   }
 }

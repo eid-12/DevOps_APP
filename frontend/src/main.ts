@@ -2,6 +2,7 @@ import { APP_INITIALIZER, ErrorHandler, importProvidersFrom, provideZoneChangeDe
 import { bootstrapApplication } from '@angular/platform-browser';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import {
+  RouteReuseStrategy,
   TitleStrategy,
   provideRouter,
   withComponentInputBinding,
@@ -22,8 +23,9 @@ import { apiErrorInterceptor } from './app/core/api-error.interceptor';
 import { loadingInterceptor } from './app/core/loading.interceptor';
 import { SelectivePreloadStrategy } from './app/core/selective-preload.strategy';
 import { CloudBaseTitleStrategy } from './app/core/title.strategy';
+import { FreshPageReuseStrategy } from './app/core/fresh-page-reuse.strategy';
 import { AppErrorHandler } from './app/core/app-error.handler';
-import { initializeAuthSession } from './app/core/app-init';
+import { initializeApp } from './app/core/app-init';
 
 // PrimeNG drawn with CloudBase's own ink, greys and square corners (see styles/_tokens.scss), so its controls and
 // ours are one set. The site has a single light look; '.cb-dark' is never set and only keeps Lara's dark one off.
@@ -78,10 +80,11 @@ bootstrapApplication(AppComponent, {
     ),
     MessageService,
     { provide: TitleStrategy, useClass: CloudBaseTitleStrategy },
+    { provide: RouteReuseStrategy, useClass: FreshPageReuseStrategy },
     { provide: ErrorHandler, useClass: AppErrorHandler },
     {
       provide: APP_INITIALIZER,
-      useFactory: initializeAuthSession,
+      useFactory: initializeApp,
       multi: true
     }
   ]

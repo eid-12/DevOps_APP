@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Generates Docker Compose YAML for Portainer stacks.
@@ -174,7 +175,7 @@ public class ComposeGenerator {
             app.put("command", command);
         }
         app.put("labels", watchtowerLabels(!ownerPulled, watchtowerScope(service)));
-        app.put("deploy", limits(service.getQuotaMemoryMb() + "M", String.valueOf(service.getQuotaCpuMilli() / 1000.0)));
+        app.put("deploy", limits(service));
         Map<String, Object> env = envReferences(service);
         if (!env.isEmpty()) {
             app.put("environment", env);
@@ -238,8 +239,7 @@ public class ComposeGenerator {
         db.put("volumes", List.of(volumePath + ":" + dataPath));
         db.put("security_opt", List.of("no-new-privileges:true"));
         db.put("cap_drop", TENANT_CAP_DROP);
-        db.put("deploy", Map.of("resources", Map.of("limits", orderedMap(
-                "memory", service.getQuotaMemoryMb() + "M", "pids", PIDS_LIMIT))));
+        db.put("deploy", limits(service));
         // Databases are reached only by apps in the same project.
         db.put("networks", List.of(projectNetworkName(service.getProject().getId())));
         // Still ship Watchtower so stopped app siblings in same scope can revive;
@@ -328,6 +328,11 @@ public class ComposeGenerator {
     /** Caps process count so one tenant cannot fork-bomb the shared host. */
     static final String PIDS_LIMIT = "512";
 
+    /** What the plan reserved for it: a busy app or database cannot take the host's memory or CPU from the others. */
+    private static Map<String, Object> limits(ServiceEntity service) {
+        return limits(service.getQuotaMemoryMb() + "M", String.valueOf(service.getQuotaCpuMilli() / 1000.0));
+    }
+
     private static Map<String, Object> limits(String memory, String cpus) {
         return Map.of("resources", Map.of("limits", orderedMap("memory", memory, "cpus", cpus, "pids", PIDS_LIMIT)));
     }
@@ -395,8 +400,8 @@ public class ComposeGenerator {
     /** Keys in a database service's sourceDetails that pin its address and schema name at creation. */
     public static final String DB_NAME_KEY = "dbName";
     public static final String HOST_NAME_KEY = "hostName";
-    private static final java.util.regex.Pattern DB_NAME = java.util.regex.Pattern.compile("^[a-z_][a-z0-9_]{0,62}$");
-    private static final java.util.regex.Pattern HOST_NAME = java.util.regex.Pattern.compile("^[a-z0-9][a-z0-9-]{0,62}$");
+    private static final Pattern DB_NAME = Pattern.compile("^[a-z_][a-z0-9_]{0,62}$");
+    private static final Pattern HOST_NAME = Pattern.compile("^[a-z0-9][a-z0-9-]{0,62}$");
 
     /**
      * The name other services in the project use to reach this one (the compose service key). Databases keep the

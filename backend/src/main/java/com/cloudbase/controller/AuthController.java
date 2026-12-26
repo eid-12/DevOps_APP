@@ -1,44 +1,87 @@
 package com.cloudbase.controller;
 
 import com.cloudbase.dto.AuthDtos.AuthResponse;
+import com.cloudbase.dto.AuthDtos.ChangePasswordRequest;
+import com.cloudbase.dto.AuthDtos.ExchangeGitHubCodeRequest;
+import com.cloudbase.dto.AuthDtos.ForgotPasswordRequest;
+import com.cloudbase.dto.AuthDtos.GitHubProfileResponse;
+import com.cloudbase.dto.AuthDtos.GitHubRepoResponse;
 import com.cloudbase.dto.AuthDtos.LoginRequest;
+import com.cloudbase.dto.AuthDtos.MessageResponse;
+import com.cloudbase.dto.AuthDtos.NotificationPrefsRequest;
 import com.cloudbase.dto.AuthDtos.RegisterRequest;
+import com.cloudbase.dto.AuthDtos.ResendVerificationRequest;
+import com.cloudbase.dto.AuthDtos.ResetPasswordRequest;
+import com.cloudbase.dto.AuthDtos.TwoFactorDisableRequest;
+import com.cloudbase.dto.AuthDtos.TwoFactorEnableRequest;
+import com.cloudbase.dto.AuthDtos.TwoFactorEnabledResponse;
+import com.cloudbase.dto.AuthDtos.TwoFactorLoginRequest;
+import com.cloudbase.dto.AuthDtos.TwoFactorSetupResponse;
+import com.cloudbase.dto.AuthDtos.UpdateProfileRequest;
+import com.cloudbase.dto.AuthDtos.VerifyEmailRequest;
+import com.cloudbase.dto.PlanDtos.PlanResponse;
+import com.cloudbase.dto.PlanDtos.UsageResponse;
 import com.cloudbase.entity.UserEntity;
 import com.cloudbase.model.UserAccount;
-import com.cloudbase.service.AuthService;
+import com.cloudbase.service.PlanQuotaService;
+import com.cloudbase.service.account.GitHubAccountService;
+import com.cloudbase.service.account.PasswordService;
+import com.cloudbase.service.account.ProfileService;
+import com.cloudbase.service.account.RegistrationService;
+import com.cloudbase.service.account.SignInService;
+import com.cloudbase.service.account.TwoFactorAuthService;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Map;
+import java.util.List;
 
+/** Accounts: signing up and in, and what people manage about their own account. */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    private final AuthService authService;
-    private final com.cloudbase.service.impl.TwoFactorAuthService twoFactor;
+    private final SignInService signIn;
+    private final RegistrationService registration;
+    private final PasswordService passwords;
+    private final TwoFactorAuthService twoFactor;
+    private final ProfileService profiles;
+    private final GitHubAccountService github;
+    private final PlanQuotaService plans;
 
-    public AuthController(AuthService authService, com.cloudbase.service.impl.TwoFactorAuthService twoFactor) {
-        this.authService = authService;
+    public AuthController(SignInService signIn, RegistrationService registration, PasswordService passwords,
+                          TwoFactorAuthService twoFactor, ProfileService profiles, GitHubAccountService github,
+                          PlanQuotaService plans) {
+        this.signIn = signIn;
+        this.registration = registration;
+        this.passwords = passwords;
         this.twoFactor = twoFactor;
+        this.profiles = profiles;
+        this.github = github;
+        this.plans = plans;
     }
 
     /** Second step of sign-in for accounts with two-step sign-in on (public: there is no session yet). */
     @PostMapping("/login/two-factor")
-    public AuthResponse loginTwoFactor(@Valid @RequestBody com.cloudbase.dto.AuthDtos.TwoFactorLoginRequest request) {
+    public AuthResponse loginTwoFactor(@Valid @RequestBody TwoFactorLoginRequest request) {
         return twoFactor.completeSignIn(request.twoFactorToken(), request.code());
     }
 
     @PostMapping("/two-factor/setup")
-    public com.cloudbase.dto.AuthDtos.TwoFactorSetupResponse twoFactorSetup(@AuthenticationPrincipal UserEntity user) {
+    public TwoFactorSetupResponse twoFactorSetup(@AuthenticationPrincipal UserEntity user) {
         return twoFactor.setup(user);
     }
 
     @PostMapping("/two-factor/enable")
-    public com.cloudbase.dto.AuthDtos.TwoFactorEnabledResponse twoFactorEnable(
+    public TwoFactorEnabledResponse twoFactorEnable(
             @AuthenticationPrincipal UserEntity user,
-            @Valid @RequestBody com.cloudbase.dto.AuthDtos.TwoFactorEnableRequest request
+            @Valid @RequestBody TwoFactorEnableRequest request
     ) {
         return twoFactor.enable(user, request.password(), request.code());
     }
@@ -46,102 +89,97 @@ public class AuthController {
     @PostMapping("/two-factor/disable")
     public UserAccount twoFactorDisable(
             @AuthenticationPrincipal UserEntity user,
-            @Valid @RequestBody com.cloudbase.dto.AuthDtos.TwoFactorDisableRequest request
+            @Valid @RequestBody TwoFactorDisableRequest request
     ) {
         return twoFactor.disable(user, request.password(), request.code());
     }
 
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request);
+        return signIn.signIn(request);
     }
 
     @PostMapping("/register")
     public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
-        return authService.register(request);
+        return registration.register(request);
     }
 
     @PostMapping("/forgot-password")
-    public com.cloudbase.dto.AuthDtos.MessageResponse forgotPassword(
-            @Valid @RequestBody com.cloudbase.dto.AuthDtos.ForgotPasswordRequest request
+    public MessageResponse forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request
     ) {
-        return authService.forgotPassword(request.email());
+        return passwords.forgot(request.email());
     }
 
     @PostMapping("/reset-password")
-    public com.cloudbase.dto.AuthDtos.MessageResponse resetPassword(
-            @Valid @RequestBody com.cloudbase.dto.AuthDtos.ResetPasswordRequest request
+    public MessageResponse resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request
     ) {
-        return authService.resetPassword(request.token(), request.password());
+        return passwords.reset(request.token(), request.password());
     }
 
     @PostMapping("/verify-email")
-    public com.cloudbase.dto.AuthDtos.MessageResponse verifyEmail(
-            @Valid @RequestBody com.cloudbase.dto.AuthDtos.VerifyEmailRequest request
+    public MessageResponse verifyEmail(
+            @Valid @RequestBody VerifyEmailRequest request
     ) {
-        return authService.verifyEmail(request.email(), request.code());
+        return registration.verifyEmail(request.email(), request.code());
     }
 
     @PostMapping("/resend-verification")
-    public com.cloudbase.dto.AuthDtos.MessageResponse resendVerification(
-            @Valid @RequestBody com.cloudbase.dto.AuthDtos.ResendVerificationRequest request
+    public MessageResponse resendVerification(
+            @Valid @RequestBody ResendVerificationRequest request
     ) {
-        return authService.resendVerificationCode(request.email());
+        return registration.resendCode(request.email());
     }
 
     @GetMapping("/me")
     public UserAccount me(@AuthenticationPrincipal UserEntity user) {
-        return authService.resolveUserFromId(user.getId());
+        return profiles.get(user);
     }
 
     @GetMapping("/plan")
-    public Map<String, Object> plan(@AuthenticationPrincipal UserEntity user) {
-        return authService.getPlan();
+    public PlanResponse plan() {
+        return plans.plan();
     }
 
     @GetMapping("/usage")
-    public Map<String, Object> usage(@AuthenticationPrincipal UserEntity user) {
-        return authService.getUsage(user);
+    public UsageResponse usage(@AuthenticationPrincipal UserEntity user) {
+        return plans.usageOf(user);
     }
 
     @PutMapping("/profile")
     public UserAccount updateProfile(
             @AuthenticationPrincipal UserEntity user,
-            @Valid @RequestBody com.cloudbase.dto.AuthDtos.UpdateProfileRequest request
+            @Valid @RequestBody UpdateProfileRequest request
     ) {
-        return authService.updateProfile(user, request.name());
+        return profiles.rename(user, request.name());
     }
 
     @PostMapping("/change-password")
-    public com.cloudbase.dto.AuthDtos.AuthResponse changePassword(
+    public AuthResponse changePassword(
             @AuthenticationPrincipal UserEntity user,
-            @Valid @RequestBody com.cloudbase.dto.AuthDtos.ChangePasswordRequest request
+            @Valid @RequestBody ChangePasswordRequest request
     ) {
-        return authService.changePassword(user, request.currentPassword(), request.newPassword());
+        return passwords.change(user, request.currentPassword(), request.newPassword());
     }
 
     /** Ends every session of this account, on all devices, including this one. */
     @PostMapping("/sign-out-everywhere")
-    public com.cloudbase.dto.AuthDtos.MessageResponse signOutEverywhere(@AuthenticationPrincipal UserEntity user) {
-        return authService.signOutEverywhere(user);
+    public MessageResponse signOutEverywhere(@AuthenticationPrincipal UserEntity user) {
+        return signIn.signOutEverywhere(user);
     }
 
     @PostMapping("/onboarding/dismiss")
     public UserAccount dismissOnboarding(@AuthenticationPrincipal UserEntity user) {
-        return authService.dismissOnboarding(user);
+        return profiles.dismissOnboarding(user);
     }
 
     @PutMapping("/notifications")
     public UserAccount updateNotifications(
             @AuthenticationPrincipal UserEntity user,
-            @RequestBody com.cloudbase.dto.AuthDtos.NotificationPrefsRequest request
+            @RequestBody NotificationPrefsRequest request
     ) {
-        return authService.updateNotificationPrefs(
-                user,
-                request.emailDeployments(),
-                request.emailFailures(),
-                request.emailWeeklyUsage()
-        );
+        return profiles.updateNotifications(user, request);
     }
 
     // GitHub is linked only through POST /github/exchange: the SPA checks the OAuth state against the browser that
@@ -150,27 +188,23 @@ public class AuthController {
 
     @DeleteMapping("/github")
     public UserAccount disconnectGitHub(@AuthenticationPrincipal UserEntity user) {
-        return authService.disconnectGitHub(user);
+        return github.disconnect(user);
     }
 
-    /**
-     * Frontend OAuth code exchange (requires CloudBase JWT).
-     * POST /api/auth/github/exchange  { "code": "<authorization_code>" }
-     * Exchanges code at GitHub, persists token + profile on the logged-in user.
-     */
+    /** Links the GitHub account that gave the web app this one-time code to the signed-in account. */
     @PostMapping("/github/exchange")
-    public com.cloudbase.dto.AuthDtos.GitHubProfileResponse exchangeGitHubCode(
+    public GitHubProfileResponse exchangeGitHubCode(
             @AuthenticationPrincipal UserEntity user,
-            @Valid @RequestBody com.cloudbase.dto.AuthDtos.ExchangeGitHubCodeRequest request
+            @Valid @RequestBody ExchangeGitHubCodeRequest request
     ) {
-        return authService.exchangeGitHubCode(user, request.code());
+        return github.connect(user, request.code());
     }
 
     /** Repositories for the connected GitHub account (uses stored access token). */
     @GetMapping("/github/repos")
-    public java.util.List<com.cloudbase.dto.AuthDtos.GitHubRepoResponse> listGitHubRepos(
+    public List<GitHubRepoResponse> listGitHubRepos(
             @AuthenticationPrincipal UserEntity user
     ) {
-        return authService.listGitHubRepos(user);
+        return github.repositories(user);
     }
 }
