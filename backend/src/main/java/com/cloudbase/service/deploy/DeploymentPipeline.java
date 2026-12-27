@@ -68,6 +68,7 @@ class DeploymentPipeline {
     private final DeployWorker worker;
     private final ServiceLocks locks;
     private final StandIn standIns;
+    private final DatabaseReadiness databases;
     private final TransactionTemplate transactions;
     private final Duration settleTime;
 
@@ -76,7 +77,8 @@ class DeploymentPipeline {
                        ComposeGenerator compose, StackClient stacks, ContainerClient containers, NetworkClient networks, EdgeRouter edge,
                        TenantIsolationVerifier isolation, TenantRoutingService routing, PlatformDomainService domains,
                        ContainerRuntimeService runtime, DeployOutcomeNotifier notifier, DockerJanitor janitor,
-                       DeployWorker worker, ServiceLocks locks, StandIn standIns, TransactionTemplate transactions,
+                       DeployWorker worker, ServiceLocks locks, StandIn standIns, DatabaseReadiness databases,
+                       TransactionTemplate transactions,
                        @Value("${cloudbase.deploy.settle-ms:4000}") long settleMs) {
         this.deployments = deployments;
         this.services = services;
@@ -98,6 +100,7 @@ class DeploymentPipeline {
         this.worker = worker;
         this.locks = locks;
         this.standIns = standIns;
+        this.databases = databases;
         this.transactions = transactions;
         this.settleTime = Duration.ofMillis(settleMs);
     }
@@ -178,6 +181,9 @@ class DeploymentPipeline {
                 .orElseThrow(() -> new NoLongerWantedException(false));
         deployment.setComposeSnapshot(
                 compose.generateCompose(service, service.getProject().getOwnerId(), deployment.getImageTag()));
+        if (service.getSourceType() == ServiceSourceType.DOCKER) {
+            deployment.setImage(compose.appImage(service, deployment.getImageTag()));
+        }
         ServiceVariableResolver.Resolved resolved =
                 variables.resolveReferences(service, compose.buildPortainerEnv(service, Map.of()));
         return new Job(service, deployment, resolved.env(), resolved.unresolved());
@@ -219,6 +225,13 @@ class DeploymentPipeline {
         String deploymentId = job.deployment().getId();
         deploying(deploymentId, "Downloading the image if it is new, then starting the container…");
         startStack(job);
+        if (service.getSourceType() == ServiceSourceType.DATABASE) {
+            recorder.stage(deploymentId, DeploymentStatus.DEPLOYING, "verify", "Waiting until the database takes connections…");
+            if (!databases.await(service, compose.resolveContainerName(service), () -> requireWanted(deploymentId, true))) {
+                deploying(deploymentId, "The database runs, but it is still preparing its data. Give it a few more minutes.");
+            }
+            return;
+        }
         recorder.stage(deploymentId, DeploymentStatus.DEPLOYING, "verify", "Configuring public URL and verifying the app…");
         // A Docker image may be a worker that never answers; an app built from GitHub, or one that answered before, does.
         if (standInServes || service.getSourceType() == ServiceSourceType.GITHUB) {

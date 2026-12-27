@@ -35,6 +35,8 @@ A registry that does not answer, or breaks off a download, is tried three times 
 
 Separate container, credentials generated, connection string shown in the UI. Type and port stay locked after create.
 
+The deploy ends when the engine takes connections, not when its container runs (`DatabaseReadiness`): the first start creates the data files, about half a minute for MySQL. After 3 minutes without an answer the deploy still succeeds and its log says so, because recovering much data takes longer.
+
 ## Updating without a pause (`StandIn`)
 
 An app that answers now is never stopped before its new version answers:
@@ -52,7 +54,7 @@ A preview is a second GitHub service in the same project with `preview_of` set: 
 
 ## After it is live
 
-Logs in the service page mix the deploy trail with Portainer container logs. Metrics come from Portainer stats through the API; the UI polls them. Rollback is “run this previous image again”, not git revert on their laptop.
+Logs in the service page mix the deploy trail with Portainer container logs. Metrics come from Portainer stats through the API; the UI polls them. Rollback is “run this previous image again”, not git revert on their laptop. A Docker service goes back to the image recorded with that deployment, and its settings then name that image too, so the next deploy stays on it.
 
 If email is on and they opted in, I can mail deploy success/failure. If Resend is off, the UI still shows the result.
 

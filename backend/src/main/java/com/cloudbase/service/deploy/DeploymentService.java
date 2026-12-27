@@ -5,6 +5,7 @@ import com.cloudbase.entity.DeploymentEntity;
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.UserEntity;
 import com.cloudbase.model.DeploymentStatus;
+import com.cloudbase.model.ServiceSourceType;
 import com.cloudbase.repository.DeploymentRepository;
 import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.service.ComposeInputValidator;
@@ -76,6 +77,10 @@ public class DeploymentService {
                 () -> launcher.launch(service, new DeploymentRecorder.Origin(user.getEmail(), commit, tag, null)));
     }
 
+    /**
+     * Runs an earlier version again. For a Docker service that is the image it ran then, which becomes the service's
+     * image: its settings show what runs, and the next deploy stays on it. Variables and other settings are kept.
+     */
     public DeploymentEntity rollback(String serviceId, String deploymentId, UserEntity user) {
         AccessGuard.requireCanManage(user);
         access.service(serviceId, user);
@@ -87,9 +92,26 @@ public class DeploymentService {
         if (deploymentId.equals(service.getLatestDeploymentId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This deployment is already live");
         }
-        return join(serviceId, d -> deploymentId.equals(d.getRollbackOf()),
-                () -> launcher.launch(service, new DeploymentRecorder.Origin(
-                        user.getEmail(), source.getCommitSha(), source.getImageTag(), source.getId())));
+        return join(serviceId, d -> deploymentId.equals(d.getRollbackOf()), () -> {
+            if (service.getSourceType() == ServiceSourceType.DOCKER && source.getImage() != null) {
+                useImage(service, source.getImage());
+            }
+            return launcher.launch(service, new DeploymentRecorder.Origin(
+                    user.getEmail(), source.getCommitSha(), source.getImageTag(), source.getId()));
+        });
+    }
+
+    private void useImage(ServiceEntity service, String image) {
+        Map<String, Object> details = new HashMap<>(service.getSourceDetails());
+        int colon = image.lastIndexOf(':');
+        if (image.contains("@") || colon <= image.lastIndexOf('/')) {
+            details.put("imageName", image);
+        } else {
+            details.put("imageName", image.substring(0, colon));
+            details.put("imageTag", image.substring(colon + 1));
+        }
+        service.setSourceDetails(details);
+        services.save(service);
     }
 
     public DeploymentEntity cancel(String serviceId, String deploymentId, UserEntity user) {

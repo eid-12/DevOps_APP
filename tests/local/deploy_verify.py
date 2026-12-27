@@ -121,6 +121,22 @@ bd = settle(bad[1]['id'])
 check('a missing image fails the deploy at the step it reached and says so', bd[0]['status'] == 'FAILED' and bd[0].get('stage') == 'deploying' and 'image could not be downloaded' in (bd[0].get('errorMessage') or ''), bd[0])
 request('DELETE', '/api/projects/services/' + bad[1]['id'], token=t)
 
+# Going back to an earlier deploy of a Docker service runs the image of that time, also after the tag was changed
+img = post(f'/api/projects/{pid}/services', {'name': 'versions', 'sourceType': 'DOCKER', 'sourceDetails': {'imageName': 'nginx', 'imageTag': '1.27-alpine',
+           'containerPort': 80}, 'quota': {'memoryMb': 64, 'cpuMilli': 100, 'storageGb': 0}}, t, str(uuid.uuid4()))[1]['id']
+first = settle(img)[0]
+request('PUT', '/api/projects/services/' + img, {'sourceDetails': {'imageName': 'nginx', 'imageTag': '1.30-alpine', 'containerPort': 80}}, t)
+post(f'/api/projects/services/{img}/deploy', {}, t)
+second = settle(img)[0]
+post(f'/api/projects/services/{img}/deployments/{first["id"]}/rollback', {}, t)
+back = settle(img)[0]
+runs = sql(f"select compose_snapshot from deployments where id='{back['id']}'")
+now = request('GET', '/api/projects/services/' + img, token=t)[1]['sourceDetails']
+check('each deploy says which image it ran', (first.get('image'), second.get('image')) == ('nginx:1.27-alpine', 'nginx:1.30-alpine'), (first, second))
+check('a rollback runs the earlier image and the settings say so', back['status'] == 'SUCCESS' and back.get('rollbackOf') == first['id']
+      and 'image: nginx:1.27-alpine' in runs and now.get('imageTag') == '1.27-alpine', (back, now))
+request('DELETE', '/api/projects/services/' + img, token=t)
+
 # Deploy joining
 mock('touch', '/tmp/slow-deploy')
 x = post(f'/api/projects/services/{sid}/deploy', {'imageTag': 'alpine'}, t)

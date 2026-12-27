@@ -237,6 +237,8 @@ export interface Deployment {
   triggeredBy: string;
   commitSha?: string;
   imageTag?: string;
+  /** The whole image of a Docker service, as name:tag. */
+  image?: string;
   startedAt: string;
   finishedAt?: string;
   logs?: string;

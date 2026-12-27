@@ -17,15 +17,20 @@ public final class VolumeMountValidator {
 
     private static final Pattern SAFE = Pattern.compile("^/[A-Za-z0-9._][A-Za-z0-9._/-]{0,198}$");
 
-    /** Paths that would break the container OS or look like host escapes. */
-    private static final List<String> BLOCKED_EXACT = List.of(
-            "/", "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64",
-            "/proc", "/root", "/run", "/sbin", "/sys", "/usr", "/var/run"
+    /** Folders of the container's own system, with everything below them. */
+    private static final List<String> SYSTEM = List.of(
+            "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/run", "/sbin", "/sys", "/usr", "/var/run"
     );
 
-    private static final List<String> BLOCKED_PREFIX = List.of(
-            "/bin/", "/boot/", "/dev/", "/etc/", "/lib/", "/lib64/",
-            "/proc/", "/root/", "/run/", "/sbin/", "/sys/", "/usr/", "/var/run/"
+    /**
+     * Where images keep an app's own files although a system folder is above: Nginx in /usr/share/nginx/html, Apache in
+     * /usr/local/apache2/htdocs, many apps in /usr/src/app. Only a folder below these can be kept, never these.
+     */
+    private static final List<String> APP_FILES = List.of("/usr/share", "/usr/local", "/usr/src");
+
+    /** Programs and libraries: an empty folder in their place stops the container from starting. */
+    private static final List<String> PROGRAMS = List.of(
+            "/usr/local/bin", "/usr/local/sbin", "/usr/local/lib", "/usr/local/lib64", "/usr/local/libexec"
     );
 
     private VolumeMountValidator() {
@@ -53,15 +58,23 @@ public final class VolumeMountValidator {
         }
 
         String lower = path.toLowerCase(Locale.ROOT);
-        if (BLOCKED_EXACT.contains(lower)) {
-            throw bad("Cannot mount over system path: " + path);
-        }
-        for (String prefix : BLOCKED_PREFIX) {
-            if (lower.startsWith(prefix)) {
-                throw bad("Cannot mount under system path: " + path);
-            }
+        if (lower.equals("/") || isIn("/root", lower) || isSystem(lower)) {
+            throw bad(path + " belongs to the container's system and cannot be kept. "
+                    + "Choose the folder your app writes its files to, for example /data.");
         }
         return path;
+    }
+
+    private static boolean isSystem(String path) {
+        if (PROGRAMS.stream().anyMatch(folder -> isIn(folder, path))) {
+            return true;
+        }
+        return SYSTEM.stream().anyMatch(folder -> isIn(folder, path))
+                && APP_FILES.stream().noneMatch(folder -> path.startsWith(folder + "/"));
+    }
+
+    private static boolean isIn(String folder, String path) {
+        return path.equals(folder) || path.startsWith(folder + "/");
     }
 
     private static ResponseStatusException bad(String message) {

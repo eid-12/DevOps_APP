@@ -15,6 +15,7 @@ public record DeploymentResponse(
         String triggeredBy,
         String commitSha,
         String imageTag,
+        String image,
         String rollbackOf,
         Instant startedAt,
         Instant finishedAt,
@@ -24,7 +25,7 @@ public record DeploymentResponse(
 
     public static DeploymentResponse from(DeploymentEntity d) {
         return new DeploymentResponse(d.getId(), d.getServiceId(), d.getProjectId(), d.getStatus(), d.getStage(),
-                d.getTriggeredBy(), d.getCommitSha(), d.getImageTag(), d.getRollbackOf(), d.getStartedAt(),
+                d.getTriggeredBy(), d.getCommitSha(), d.getImageTag(), d.getImage(), d.getRollbackOf(), d.getStartedAt(),
                 d.getFinishedAt(), d.getLogs(), d.getErrorMessage());
     }
 }

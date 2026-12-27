@@ -5,6 +5,7 @@ import { MessageService } from 'primeng/api';
 import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
 import { environment } from '@env/environment';
 import { AuthResponse, NotificationPrefs, TwoFactorEnabled, TwoFactorSetup, UserAccount } from './models';
+import { isSafeReturnUrl } from './return-url';
 import {
   clearStoredSession,
   readStoredToken,
@@ -230,8 +231,11 @@ export class AuthService {
   }
 
   private expire(): void {
+    const page = this.router.url;
     this.logout();
-    void this.router.navigate(['/auth'], { queryParams: { mode: 'login', reason: 'expired' } });
+    void this.router.navigate(['/auth'], {
+      queryParams: { mode: 'login', reason: 'expired', ...(isSafeReturnUrl(page) ? { returnUrl: page } : {}) }
+    });
   }
 }
 

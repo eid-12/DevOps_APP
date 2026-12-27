@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { aToken, aUser } from '../../testing/fixtures';
 import { AuthService } from './auth.service';
@@ -69,6 +70,23 @@ describe('AuthService', () => {
     else request.error(new ProgressEvent('error'));
     expect(user?.id).toBe('u1');
     expect(auth.isAuthenticated()).toBe(true);
+  });
+
+  it('comes back to the open page after a session that ran out of time', () => {
+    vi.useFakeTimers();
+    try {
+      const auth = start(aUser());
+      const router = TestBed.inject(Router);
+      vi.spyOn(router, 'url', 'get').mockReturnValue('/projects/p1?tab=variables');
+      const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+      vi.advanceTimersByTime(24 * 60 * 60 * 1000);
+      expect(auth.isAuthenticated()).toBe(false);
+      expect(navigate).toHaveBeenCalledWith(['/auth'], {
+        queryParams: { mode: 'login', reason: 'expired', returnUrl: '/projects/p1?tab=variables' }
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('is not signed in after a correct password while the second step is missing', () => {

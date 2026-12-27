@@ -141,7 +141,7 @@ public class ComposeGenerator {
     }
 
     /** The image an app runs: its own, or a default named after it, at the given or the stored tag. */
-    private String appImage(ServiceEntity service, String imageTagOverride) {
+    public String appImage(ServiceEntity service, String imageTagOverride) {
         Map<String, Object> src = service.getSourceDetails() != null ? service.getSourceDetails() : Map.of();
         String fallback = service.getSourceType() == ServiceSourceType.GITHUB
                 ? dockerHubNamespace() + "/" + sanitizeName(service.getName()) : "nginx";
@@ -241,7 +241,9 @@ public class ComposeGenerator {
                     "MYSQL_PASSWORD", "${DB_PASSWORD}",
                     "MYSQL_ROOT_PASSWORD", "${DB_ROOT_PASSWORD}"
             ), "/var/lib/mysql", null);
-            case REDIS -> databaseBlock(service, volumePath, databaseImage(dbType), Map.of(),
+            case REDIS -> databaseBlock(service, volumePath, databaseImage(dbType),
+                    // Redis does not read it; the terminal's redis-cli does.
+                    orderedMap("REDIS_PASSWORD", "${REDIS_PASSWORD}"),
                     "/data", "redis-server --requirepass ${REDIS_PASSWORD}");
             case MONGODB -> databaseBlock(service, volumePath, databaseImage(dbType), orderedMap(
                     "MONGO_INITDB_ROOT_USERNAME", "cbuser",

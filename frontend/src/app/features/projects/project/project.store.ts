@@ -33,7 +33,7 @@ export class ProjectStore {
   /** Why no service can be added now; empty when one can. */
   readonly addBlockedReason = computed(() => {
     if (this.archived()) return 'Archived projects cannot get new services.';
-    return this.plan.hasRoomForService() ? '' : 'Free plan limit reached. Delete a service or see Billing.';
+    return this.plan.hasRoomForService() ? '' : 'Free plan limit reached. Delete a service, or see Usage.';
   });
   private readonly deploying = computed(() =>
     this.project()?.services.some(isDeploying) ?? false);

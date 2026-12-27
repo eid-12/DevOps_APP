@@ -30,6 +30,11 @@ public class DeploymentEntity {
     private String triggeredBy;
     private String commitSha;
     private String imageTag;
+
+    /** The whole image of a Docker service, as name:tag; null for other services. */
+    @Column(length = 400)
+    private String image;
+
     private String rollbackOf;
     private Integer portainerStackId;
 

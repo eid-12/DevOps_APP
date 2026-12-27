@@ -7,12 +7,15 @@ import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.entity.UserEntity;
 import com.cloudbase.model.AccountStatus;
 import com.cloudbase.model.DeploymentStatus;
+import com.cloudbase.model.ServiceSourceType;
 import com.cloudbase.model.UserRole;
 import com.cloudbase.repository.DeploymentRepository;
 import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.service.support.AccessGuard;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashMap;
@@ -113,5 +116,26 @@ class DeploymentServiceTest {
         when(deployments.findById("d9")).thenReturn(Optional.of(foreign));
         assertThrows(ResponseStatusException.class, () -> service.rollback("s1", "d9", owner));
         verify(launcher, never()).launch(any(), any());
+    }
+
+    /** The tag of a Docker service is in its settings, which have changed since: the old one must run, not the new. */
+    @ParameterizedTest
+    @CsvSource({
+            "nginx:1.27-alpine, nginx, 1.27-alpine",
+            "registry.example.com:5000/org/app:v1, registry.example.com:5000/org/app, v1",
+            "org/app@sha256:aa, org/app@sha256:aa, 2"
+    })
+    void aRollbackRunsTheImageOfThatTime(String image, String name, String tag) {
+        app.setSourceType(ServiceSourceType.DOCKER);
+        app.setSourceDetails(new HashMap<>(Map.of("imageName", "httpd", "imageTag", "2", "containerPort", 80)));
+        DeploymentEntity earlier = attempt("d1", null, null);
+        earlier.setStatus(DeploymentStatus.SUCCESS);
+        earlier.setImage(image);
+        when(deployments.findById("d1")).thenReturn(Optional.of(earlier));
+
+        service.rollback("s1", "d1", owner);
+
+        assertEquals(Map.of("imageName", name, "imageTag", tag, "containerPort", 80), app.getSourceDetails());
+        verify(launcher).launch(eq(app), eq(new DeploymentRecorder.Origin("owner@example.test", null, null, "d1")));
     }
 }

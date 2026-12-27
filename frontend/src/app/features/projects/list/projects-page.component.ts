@@ -169,7 +169,7 @@ export class ProjectsPageComponent implements OnInit {
     const by = this.sortBy();
     return this.store.projects()
       .filter(project => this.showArchived() || project.status !== 'ARCHIVED')
-      .filter(project => `${project.name}\n${project.description}`.toLowerCase().includes(text))
+      .filter(project => [project.name, project.description, ...project.services.map(service => service.name)].join('\n').toLowerCase().includes(text))
       .sort((a, b) => a[by].localeCompare(b[by]) || a.name.localeCompare(b.name));
   });
 

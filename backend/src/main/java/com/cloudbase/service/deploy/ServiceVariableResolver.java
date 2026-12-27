@@ -2,6 +2,7 @@ package com.cloudbase.service.deploy;
 
 import com.cloudbase.entity.ServiceEntity;
 import com.cloudbase.portainer.ComposeGenerator;
+import com.cloudbase.model.DatabaseType;
 import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.service.support.EnvVars;
 import org.springframework.stereotype.Component;
@@ -20,9 +21,6 @@ import java.util.regex.Pattern;
 /** Works out the environment a container starts with: own variables, project shared ones, references, passwords. */
 @Component
 public class ServiceVariableResolver {
-
-    private static final List<String> DATABASE_SECRETS =
-            List.of("DB_PASSWORD", "DB_ROOT_PASSWORD", "REDIS_PASSWORD", "MONGO_PASSWORD");
 
     /** {@code ${{Project.KEY}}} or {@code ${{service-name.KEY}}}, as offered by the Variables tab's reference picker. */
     private static final Pattern REFERENCE = Pattern.compile(
@@ -45,12 +43,23 @@ public class ServiceVariableResolver {
     /** Gives a database the passwords it does not have yet. Changes the entity; the caller saves it. */
     public void ensureDatabaseSecrets(ServiceEntity service) {
         Map<String, Object> env = copyOf(service.getEnvVars());
-        for (String key : DATABASE_SECRETS) {
+        for (String key : databaseSecrets(service)) {
             if (EnvVars.plainValue(env.get(key)).isBlank()) {
                 env.put(key, Map.of("value", generatePassword(), "isSecret", true));
             }
         }
         service.setEnvVars(env);
+    }
+
+    /** The passwords the compose file of its engine asks for. */
+    private static List<String> databaseSecrets(ServiceEntity service) {
+        Map<String, Object> details = service.getSourceDetails() == null ? Map.of() : service.getSourceDetails();
+        return switch (DatabaseType.valueOf(String.valueOf(details.getOrDefault("dbType", "POSTGRESQL")))) {
+            case POSTGRESQL -> List.of("DB_PASSWORD");
+            case MYSQL -> List.of("DB_PASSWORD", "DB_ROOT_PASSWORD");
+            case REDIS -> List.of("REDIS_PASSWORD");
+            case MONGODB -> List.of("MONGO_PASSWORD");
+        };
     }
 
     /**

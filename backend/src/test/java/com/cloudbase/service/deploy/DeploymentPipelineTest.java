@@ -64,10 +64,11 @@ class DeploymentPipelineTest {
     private final ContainerRuntimeService runtime = mock(ContainerRuntimeService.class);
     private final DeployOutcomeNotifier notifier = mock(DeployOutcomeNotifier.class);
     private final StandIn standIns = mock(StandIn.class);
+    private final DatabaseReadiness databases = mock(DatabaseReadiness.class);
     private final DeployWorker worker = mock(DeployWorker.class);
     private final DeploymentPipeline pipeline = new DeploymentPipeline(deployments, services, recorder, variables,
             images, probe, compose, stacks, containers, networks, edge, isolation, routing, domains, runtime, notifier,
-            mock(DockerJanitor.class), worker, new ServiceLocks(), standIns,
+            mock(DockerJanitor.class), worker, new ServiceLocks(), standIns, databases,
             new TransactionTemplate(mock(PlatformTransactionManager.class)), 0);
 
     private final ServiceEntity app = ServiceEntity.builder().id("s").name("web").sourceType(ServiceSourceType.GITHUB)
@@ -115,6 +116,26 @@ class DeploymentPipelineTest {
         verify(probe).requireAnswering("app.example.test");
         verify(notifier).succeeded("s");
         verify(recorder, never()).failed(any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void aDatabaseIsLiveOnlyOnceItTakesConnections() {
+        app.setSourceType(ServiceSourceType.DATABASE);
+        when(databases.await(eq(app), eq("cb-s"), any())).thenReturn(true);
+        pipeline.enqueue("s", "d");
+        InOrder order = inOrder(stacks, databases, recorder);
+        order.verify(stacks).upsert(any(), any(), any(), any(), anyBoolean());
+        order.verify(databases).await(eq(app), eq("cb-s"), any());
+        order.verify(recorder).succeeded(any(), any(), any());
+        verify(routing, never()).routeNow(any());
+    }
+
+    @Test
+    void aDatabaseThatStopsWhileItPreparesFailsTheDeploy() {
+        app.setSourceType(ServiceSourceType.DATABASE);
+        when(databases.await(any(), any(), any())).thenThrow(new IllegalStateException("Container is exited (exit code 1)"));
+        pipeline.enqueue("s", "d");
+        verify(recorder).failed("s", "d", "Container is exited (exit code 1)", false);
     }
 
     @Test

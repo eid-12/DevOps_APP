@@ -1061,6 +1061,8 @@ form.ng-submitted input.ng-invalid {
 .metrics-line-disk { stroke: var(--warn); }
 .metrics-legend { display: flex; align-items: center; gap: 16px; margin-top: 10px; color: var(--text-2); font-size: 13px;
   .dot { display: inline-block; width: 10px; height: 10px; margin-inline-end: 6px; }
+  .dot-cpu { background: var(--ink); }
+  .dot-mem { background: var(--busy); }
 }
 .metrics-ranges { display: inline-flex; border: 1px solid var(--border-strong); }
 .metrics-range-btn { padding: 6px 12px; border: 0; background: var(--surface); color: var(--text-2); font-size: 13px; font-weight: 600; cursor: pointer;

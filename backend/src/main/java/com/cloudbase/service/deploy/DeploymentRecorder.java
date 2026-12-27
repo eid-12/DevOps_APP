@@ -129,7 +129,7 @@ public class DeploymentRecorder {
             d.setStatus(DeploymentStatus.SUCCESS);
             d.setStage("success");
             d.setFinishedAt(Instant.now());
-            d.setLogs(append(d.getLogs(), logLine("success", "Service running and its public address answers")));
+            d.setLogs(append(d.getLogs(), logLine("success", "Your service is running")));
         });
         if (finished) {
             services.findByIdWithProject(serviceId).ifPresent(s -> {

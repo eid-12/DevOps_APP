@@ -32,7 +32,7 @@ const LOG_LINES = 80;
           <span class="dep-id mono">{{ deployment().id }}</span>
           <span class="dep-when">{{ deployment().triggeredBy }} · {{ deployment().startedAt | date: 'short' }}</span>
           @if (deployment().commitSha; as commit) { <span class="mono dep-chip">#{{ commit }}</span> }
-          @if (deployment().imageTag; as tag) { <span class="mono dep-chip">{{ tag }}</span> }
+          @if (deployment().image || deployment().imageTag; as tag) { <span class="mono dep-chip">{{ tag }}</span> }
         </div>
         <div class="dep-item-actions">
           @if (active()) {

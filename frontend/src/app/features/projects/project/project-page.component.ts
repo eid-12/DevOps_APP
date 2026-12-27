@@ -51,7 +51,7 @@ type Dialog = 'add' | 'settings' | 'delete';
         @if (store.project(); as project) {
           <app-notice [(notice)]="store.notice" />
           @if (store.archived()) {
-            <div class="pill pill-amber notice">This project is archived. Restore it from Settings to manage services again.</div>
+            <div class="pill pill-amber notice">This project is archived: it is hidden from your project list and gets no new services. Its services keep running. Restore it from Settings.</div>
           }
           @if (!store.canManage()) {
             <div class="pill pill-red notice">Your account cannot deploy yet. Changes are locked until an admin enables deploys.</div>

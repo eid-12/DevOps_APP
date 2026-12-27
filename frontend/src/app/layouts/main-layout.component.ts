@@ -37,7 +37,7 @@ import { NotificationBellComponent } from './notification-bell.component';
             </nav>
             <div class="navbar-actions">
               @if (auth.user(); as user) {
-                @if (!auth.isAdmin()) { <app-notification-bell /> }
+                <app-notification-bell />
                 <a routerLink="/account" routerLinkActive="active" class="navbar-user" [attr.aria-label]="'Account settings for ' + user.name">
                   <span class="navbar-avatar" aria-hidden="true">{{ initials() }}</span>
                   <span class="navbar-user-name">{{ user.name }}</span>

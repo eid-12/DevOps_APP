@@ -65,6 +65,7 @@ const PRESETS: SelectOption[] = [
         <div class="field">
           <label for="new-mount">Folder to keep</label>
           <input id="new-mount" formControlName="mountPath" placeholder="/data" autocomplete="off" />
+          <p class="empty-sub empty-hint">The folder your app writes its files to. It starts empty.</p>
         </div>
         <div class="field">
           <label for="new-storage">Storage (GB)</label>

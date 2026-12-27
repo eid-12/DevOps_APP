@@ -28,7 +28,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RUN = 'realstack-' + uuid.uuid4().hex[:6]
-VOLUME_ROOT = '/tmp/' + RUN
+# Not /tmp: in Docker Desktop that is a small memory disk, and backups refuse a disk with less than 5 GB free.
+VOLUME_ROOT = '/var/lib/docker/' + RUN
 LABEL = ['--label', 'cloudbase.realstack=' + RUN]
 PLATFORM = RUN + '-platform'
 PASSWORD = 'Local-Qa-Only!2026'
@@ -331,6 +332,7 @@ def cleanup(tenants):
         docker('network', 'rm', net, check_rc=False)
     for v in (RUN + '-npm-data', RUN + '-npm-le'):
         docker('volume', 'rm', v, check_rc=False)
+    docker('run', '--rm', '-v', '/var/lib/docker:/root-of-volumes', 'alpine:3.20', 'rm', '-rf', '/root-of-volumes/' + RUN, check_rc=False)
     try:
         if guard_rules():
             remove_guard_rules()

@@ -6,12 +6,15 @@ import com.cloudbase.portainer.ComposeGenerator;
 import com.cloudbase.repository.ServiceRepository;
 import com.cloudbase.model.ServiceSourceType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -42,6 +45,21 @@ class ServiceVariableResolverTest {
 
     private static String value(ServiceEntity s, String key) {
         return String.valueOf(((Map<?, ?>) s.getEnvVars().get(key)).get("value"));
+    }
+
+    /** Every password a database shows is one it uses, and none changes once the database was created with it. */
+    @ParameterizedTest
+    @CsvSource({"POSTGRESQL, DB_PASSWORD", "MYSQL, DB_PASSWORD DB_ROOT_PASSWORD", "REDIS, REDIS_PASSWORD", "MONGODB, MONGO_PASSWORD"})
+    void aDatabaseGetsThePasswordsOfItsEngineOnce(String engine, String keys) {
+        ServiceEntity database = service("svc-db", "db", ProjectEntity.builder().id("p").build(), Map.of());
+        database.setSourceDetails(Map.of("dbType", engine));
+
+        resolver.ensureDatabaseSecrets(database);
+        Map<String, Object> created = database.getEnvVars();
+        assertEquals(Set.of(keys.split(" ")), created.keySet());
+
+        resolver.ensureDatabaseSecrets(database);
+        assertEquals(created, database.getEnvVars());
     }
 
     @Test

@@ -11,13 +11,13 @@ import { ModalComponent } from '@shared/ui/modal.component';
     <app-modal heading="Rollback deployment" (closed)="cancelled.emit()">
       <p class="modal-desc">
         Deploys this earlier version again and makes it the live version of <strong>{{ serviceName() }}</strong>.
-        The current version keeps running until the new one is up.
+        The current version keeps running until the new one is up. Your variables, settings and data stay as they are now.
       </p>
       <dl class="rollback-summary panel">
         <div class="rollback-summary-row"><dt>Deployment</dt><dd class="mono">{{ target().id }}</dd></div>
         <div class="rollback-summary-row">
           <dt>Commit or image</dt>
-          <dd class="mono">{{ target().commitSha ? '#' + target().commitSha : target().imageTag || '—' }}</dd>
+          <dd class="mono">{{ target().commitSha ? '#' + target().commitSha : target().image || target().imageTag || '—' }}</dd>
         </div>
         <div class="rollback-summary-row"><dt>First deployed</dt><dd>{{ target().startedAt | date: 'medium' }}</dd></div>
         <div class="rollback-summary-row"><dt>Started by</dt><dd>{{ target().triggeredBy }}</dd></div>
