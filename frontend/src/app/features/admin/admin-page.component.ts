@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { CurrentTabInViewDirective } from '@shared/directives/current-tab-in-view.directive';
 import { AdminAccountTabComponent } from './admin-account-tab.component';
 import { AuditTabComponent } from './audit-tab.component';
 import { HostingTabComponent } from './hosting/hosting-tab.component';
@@ -21,6 +22,7 @@ const TABS = [
   imports: [
     AdminAccountTabComponent,
     AuditTabComponent,
+    CurrentTabInViewDirective,
     HostingTabComponent,
     InfrastructureTabComponent,
     RouterLink,
@@ -35,7 +37,7 @@ const TABS = [
             <p class="section-desc">Users, infrastructure, hosting tokens, and your account.</p>
           </div>
         </div>
-        <nav class="tabs" aria-label="Admin sections">
+        <nav class="tabs" [appCurrentTabInView]="open()" aria-label="Admin sections">
           @for (item of tabs; track item.id) {
             <a
               class="tab"

@@ -40,6 +40,9 @@ import { ProjectStore, isDeploying } from './project.store';
       <div class="service-actions" (click)="$event.stopPropagation()">
         <button type="button" class="btn btn-sm btn-ghost" (click)="open('logs')">Logs</button>
         <button type="button" class="btn btn-sm btn-ghost" (click)="open('terminal')" [disabled]="service().status !== 'RUNNING'">Terminal</button>
+        <button type="button" class="btn btn-sm" (click)="store.deploy(service())" [disabled]="locked() || deploying()">
+          {{ service().status === 'RUNNING' || deploying() ? 'Redeploy' : 'Deploy' }}
+        </button>
         <button
           type="button"
           class="btn btn-sm btn-ghost"
@@ -48,9 +51,6 @@ import { ProjectStore, isDeploying } from './project.store';
           [disabled]="locked() || (service().status === 'STOPPED' && !deploying())"
         >Stop</button>
         <button type="button" class="btn btn-sm btn-ghost danger" (click)="remove.emit()" [disabled]="!store.canManage()">Delete</button>
-        <button type="button" class="btn btn-sm" (click)="store.deploy(service())" [disabled]="locked() || deploying()">
-          {{ service().status === 'RUNNING' || deploying() ? 'Redeploy' : 'Deploy' }}
-        </button>
       </div>
 
       @if (progress(); as progress) {

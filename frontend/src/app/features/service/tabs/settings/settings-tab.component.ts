@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { Router } from '@angular/router';
 import { DeleteServiceDialogComponent } from '@shared/delete-service-dialog.component';
 import { ServiceStore } from '../../data/service.store';
+import { VariablesDraft } from '../../data/variables-draft';
 import { BuildSettingsComponent } from './build-settings.component';
 import { DeploySettingsComponent } from './deploy-settings.component';
 import { ScaleSettingsComponent } from './scale-settings.component';
@@ -63,6 +64,7 @@ type Section = 'Source' | 'Build' | 'Deploy' | 'Scale' | 'Danger';
 export class SettingsTabComponent {
   protected readonly store = inject(ServiceStore);
   private readonly router = inject(Router);
+  private readonly draft = inject(VariablesDraft);
 
   protected readonly section = signal<Section>('Source');
   protected readonly deleting = signal(false);
@@ -73,6 +75,7 @@ export class SettingsTabComponent {
       : ['Source', 'Scale', 'Danger']);
 
   protected leave(projectId: string): void {
+    this.draft.dirty.set(false); // the variables went with the service
     void this.router.navigate(['/projects', projectId]);
   }
 }

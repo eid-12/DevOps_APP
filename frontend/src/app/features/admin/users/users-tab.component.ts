@@ -18,7 +18,7 @@ import { UserAction, UserRowComponent } from './user-row.component';
     <app-notice [(notice)]="action.notice" />
 
     <div class="panel table-scroll">
-      <table class="data-table audit-table">
+      <table class="data-table audit-table users-table">
         <thead>
           <tr>
             <th>Name</th><th>Email</th><th>Email Status</th><th>Role</th><th>Account Status</th><th>Deployment Status</th>

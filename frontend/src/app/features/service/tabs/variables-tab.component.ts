@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { readEnvFile } from '@shared/env-file';
 import { ServiceStore } from '../data/service.store';
 import { variableReferences } from '../data/variable-references';
 import { VariablesDraft } from '../data/variables-draft';
@@ -16,6 +17,7 @@ import { VariablesDraft } from '../data/variables-draft';
         <div>
           <h3>Environment Variables</h3>
           <p class="muted u-text-12 u-mt-4">Values your app reads when it starts. Changes apply on the next deploy.</p>
+          <p class="muted u-text-12 u-mt-4">To add many at once, paste a whole .env file into a KEY field.</p>
         </div>
         <div class="var-head-actions">
           <span class="sync-chip {{ draft.state().tone }}">{{ draft.state().label }}</span>
@@ -70,7 +72,7 @@ import { VariablesDraft } from '../data/variables-draft';
 
         <div class="var-list">
           @for (row of draft.rows(); track $index; let i = $index) {
-            <div class="var-row" [class.var-row-focused]="pickerOpen() && target() === i">
+            <div class="var-row" [class.is-secret]="row.isSecret" [class.var-row-focused]="pickerOpen() && target() === i">
               <input
                 aria-label="Variable name"
                 placeholder="KEY"
@@ -79,6 +81,7 @@ import { VariablesDraft } from '../data/variables-draft';
                 [ngModel]="row.key"
                 (ngModelChange)="draft.edit(i, { key: $event })"
                 (focus)="target.set(i)"
+                (paste)="paste($event)"
               />
               <div class="var-value-wrap">
                 <input
@@ -101,7 +104,7 @@ import { VariablesDraft } from '../data/variables-draft';
               <button type="button" class="btn btn-ghost btn-sm danger" aria-label="Remove variable" (click)="remove(i)">✕</button>
             </div>
           } @empty {
-            <p class="muted">No variables yet. Add one here, or insert a reference to another service.</p>
+            <p class="muted">No variables yet. Press Add, or insert a reference to another service.</p>
           }
         </div>
       </div>
@@ -139,6 +142,15 @@ export class VariablesTabComponent {
 
   protected add(): void {
     this.target.set(this.draft.add());
+  }
+
+  /** Several lines, or one with its value, become rows of their own; an ordinary name is pasted as usual. */
+  protected paste(event: ClipboardEvent): void {
+    const variables = readEnvFile(event.clipboardData?.getData('text') ?? '');
+    if (!variables.length) return;
+    event.preventDefault();
+    this.draft.addAll(variables);
+    this.revealed.set(new Set());
   }
 
   protected remove(index: number): void {

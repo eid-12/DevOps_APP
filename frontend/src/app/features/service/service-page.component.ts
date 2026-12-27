@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, input } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
+import { AuthService } from '@core/auth.service';
+import { CurrentTabInViewDirective } from '@shared/directives/current-tab-in-view.directive';
 import { STATUS_LABELS } from '@shared/service-info';
 import { NoticeComponent } from '@shared/ui/notice.component';
 import { SERVICE_TABS } from './data/service-tab';
@@ -26,6 +28,7 @@ import { VariablesTabComponent } from './tabs/variables-tab.component';
   providers: [ServiceStore, SettingsForm, TerminalSession, VariablesDraft],
   imports: [
     BackupsTabComponent,
+    CurrentTabInViewDirective,
     DeploymentsTabComponent,
     LogsTabComponent,
     MetricsTabComponent,
@@ -38,6 +41,7 @@ import { VariablesTabComponent } from './tabs/variables-tab.component';
     TerminalTabComponent,
     VariablesTabComponent
   ],
+  host: { '(window:beforeunload)': 'warnBeforeClosing($event)' },
   template: `
     <div class="page svc-page">
       <div class="container">
@@ -51,7 +55,7 @@ import { VariablesTabComponent } from './tabs/variables-tab.component';
         <app-notice [(notice)]="store.notice" />
 
         @if (store.service()) {
-          <nav class="svc-tabs" aria-label="Service">
+          <nav class="svc-tabs" [appCurrentTabInView]="openTab()" aria-label="Service">
             @for (item of tabs; track item.id) {
               <button
                 type="button"
@@ -105,6 +109,8 @@ export class ServicePageComponent implements OnInit {
 
   protected readonly store = inject(ServiceStore);
   private readonly title = inject(Title);
+  private readonly auth = inject(AuthService);
+  private readonly draft = inject(VariablesDraft);
 
   protected readonly tabs = SERVICE_TABS;
   protected readonly openTab = computed(() => SERVICE_TABS.find(item => item.id === this.tab())?.id ?? 'overview');
@@ -119,5 +125,18 @@ export class ServicePageComponent implements OnInit {
 
   ngOnInit(): void {
     this.store.open(this.projectId(), this.serviceId());
+  }
+
+  /** Asked by the router before another page opens; another tab of this page keeps the edits. */
+  mayLeave(): boolean {
+    return !this.hasUnsaved() || confirm('Leave without saving? Your changes to the variables will be lost.');
+  }
+
+  protected warnBeforeClosing(event: BeforeUnloadEvent): void {
+    if (this.hasUnsaved()) event.preventDefault();
+  }
+
+  private hasUnsaved(): boolean {
+    return this.draft.dirty() && !!this.store.service() && this.auth.isAuthenticated();
   }
 }

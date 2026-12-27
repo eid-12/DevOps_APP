@@ -1,5 +1,7 @@
-import { Routes } from '@angular/router';
+import { CanDeactivateFn, Routes } from '@angular/router';
 import { authenticatedGuard } from '@core/auth.guard';
+
+const askAboutUnsaved: CanDeactivateFn<{ mayLeave(): boolean }> = page => page.mayLeave();
 
 /** The list of projects. */
 export const DASHBOARD_ROUTES: Routes = [
@@ -28,6 +30,7 @@ export const PROJECTS_ROUTES: Routes = [
     path: ':projectId/services/:serviceId',
     title: 'Service · CloudBase',
     canActivate: [authenticatedGuard],
+    canDeactivate: [askAboutUnsaved],
     data: { preload: true },
     loadComponent: () => import('@features/service/service-page.component').then(m => m.ServicePageComponent)
   }

@@ -32,7 +32,7 @@ import { NotificationBellComponent } from './notification-bell.component';
           <div class="navbar-menu" [class.is-open]="menuOpen()">
             <nav class="navbar-links" [attr.aria-label]="copy().nav">
               @for (link of links(); track link.url) {
-                <a class="nav-link" [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page">{{ link.label }}</a>
+                <a class="nav-link" [routerLink]="link.url" [class.active]="section() === link.url" [attr.aria-current]="section() === link.url ? 'page' : null">{{ link.label }}</a>
               }
             </nav>
             <div class="navbar-actions">
@@ -74,6 +74,9 @@ export class MainLayoutComponent {
   protected readonly copyright = computed(() => this.copy().footer.replace(/\d{4}/, String(new Date().getFullYear())));
   private readonly router = inject(Router);
 
+  /** The open part of the site. A project and its services belong to the list of projects. */
+  protected readonly section = signal(sectionOf(this.router.url));
+
   protected readonly menuOpen = signal(false);
   protected readonly links = computed(() => {
     if (!this.auth.isAuthenticated()) return [];
@@ -94,7 +97,10 @@ export class MainLayoutComponent {
   constructor() {
     this.router.events
       .pipe(filter(event => event instanceof NavigationEnd), takeUntilDestroyed())
-      .subscribe(() => this.menuOpen.set(false));
+      .subscribe(() => {
+        this.menuOpen.set(false);
+        this.section.set(sectionOf(this.router.url));
+      });
     // The "is live" and "deploy failed" messages appear on every page.
     inject(DeployNotifierService).start();
   }
@@ -103,4 +109,9 @@ export class MainLayoutComponent {
     this.auth.logout();
     void this.router.navigateByUrl('/');
   }
+}
+
+function sectionOf(url: string): string {
+  const first = '/' + url.split(/[/?#]/)[1];
+  return first === '/projects' ? '/dashboard' : first;
 }

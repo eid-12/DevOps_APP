@@ -73,7 +73,7 @@ try {
   const row = admin.locator('tr', { hasText: EMAIL });
   await row.waitFor({ timeout: 10000 });
   const activate = row.getByRole('button', { name: 'Activate' });
-  if (await activate.isEnabled()) { await activate.click(); await admin.waitForTimeout(1000); }
+  if (await activate.isVisible()) { await activate.click(); await admin.waitForTimeout(1000); }
   await row.getByRole('button', { name: 'Enable Deploy' }).click();
   check('an administrator approves the customer', await row.getByRole('button', { name: 'Disable Deploy' }).waitFor({ timeout: 10000 }).then(() => true, () => false));
   await admin.context().close();

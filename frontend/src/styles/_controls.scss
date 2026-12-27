@@ -132,7 +132,7 @@ app-auth-submit { display: grid; }
 .field select,
 .field textarea,
 .search input,
-.var-row input,
+.var-row input:not([type='checkbox']),
 .env-row input,
 .shared-value-row input,
 .logs-toolbar select,
@@ -157,7 +157,7 @@ input[type='checkbox'], input[type='radio'] { width: 16px; height: 16px; accent-
 
 /* Phones zoom the page into any smaller input. */
 @media (max-width: $bp-tablet) {
-  .field input:not([type='checkbox']), .search input, .var-row input, .env-row input, .shared-value-row input { font-size: 16px; }
+  .field input:not([type='checkbox']), .search input, .var-row input:not([type='checkbox']), .env-row input, .shared-value-row input { font-size: 16px; }
 }
 
 /* ── Surfaces ── */
@@ -184,6 +184,16 @@ input[type='checkbox'], input[type='radio'] { width: 16px; height: 16px; accent-
   border-bottom: 1px solid var(--border-strong);
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+/* A shade at an edge says that there are more tabs that way; the covers scroll with the row and hide it at its ends. */
+.tabs, .svc-tabs {
+  background:
+    linear-gradient(to right, var(--bg) 60%, transparent) left / 40px 100% local,
+    linear-gradient(to left, var(--bg) 60%, transparent) right / 40px 100% local,
+    linear-gradient(to right, rgba(38, 35, 31, 0.22), transparent) left / 14px 100% scroll,
+    linear-gradient(to left, rgba(38, 35, 31, 0.22), transparent) right / 14px 100% scroll;
+  background-repeat: no-repeat;
 }
 
 .tab,

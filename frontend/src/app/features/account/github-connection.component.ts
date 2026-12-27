@@ -36,7 +36,7 @@ Without signing out of GitHub, it will keep returning the first user.`;
           <strong>{{ account.displayName || '@' + account.username }}</strong>
           @if (account.displayName) { <div class="muted u-text-13 u-mt-2">&#64;{{ account.username }}</div> }
           <p class="muted u-text-13 u-mt-4">
-            Connected {{ account.connectedAt | timeAgo }} · scopes: {{ account.scopes?.join(', ') }}
+            @if (account.connectedAt) { Connected {{ account.connectedAt | timeAgo }} · } Scopes: {{ account.scopes?.join(', ') }}
           </p>
         </div>
       </div>

@@ -325,6 +325,20 @@
   gap: 8px;
 }
 
+/* The users on a phone: one card per user instead of a table four screens wide. */
+@media (max-width: 720px) {
+  .data-table.users-table { display: block; min-width: 0;
+    thead { display: none; }
+    tbody { display: block; }
+    tbody tr { display: block; padding: 14px 16px; }
+    td { display: block; padding: 3px 0; overflow-wrap: anywhere; }
+    td[data-label] { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 13px;
+      &::before { content: attr(data-label); }
+    }
+    .admin-actions-stack { margin-top: 8px; }
+  }
+}
+
 @keyframes modal-in {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -463,3 +477,8 @@
 .p-select.cb-env-dropdown { border-color: var(--border-strong); }
 .p-select.cb-env-dropdown .p-select-label { padding-block: 0.5rem; }
 @media (max-width: $bp-tablet) { .search-kbd { display: none; } }
+
+/* Messages in the corner: our own text sizes and colours, readable on any of their backgrounds. */
+.p-toast .p-toast-message { background: var(--surface); }
+.p-toast .p-toast-summary { font-size: 15px; font-weight: 600; }
+.p-toast .p-toast-detail { color: var(--text-2); font-size: 14px; }

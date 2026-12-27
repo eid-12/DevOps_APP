@@ -522,15 +522,23 @@
 
 .var-row {
   display: grid;
-  grid-template-columns: 1fr 1.2fr auto auto auto;
+  // The columns line up between rows, with or without a Show button.
+  grid-template-columns: 1fr 1.2fr 68px 62px 38px;
   gap: 8px;
   align-items: center;
 
+  > .danger { grid-column: -2; padding-inline: 0; }
+
+  // On a phone: name and value under each other, then one line with the switches.
   @media (max-width: 720px) {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr auto 44px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+
+    > input, > .var-value-wrap { grid-column: 1 / -1; }
   }
 
-  input {
+  input:not([type='checkbox']) {
     width: 100%;
     background: var(--sunken);
     border: 1px solid var(--border);
@@ -543,8 +551,8 @@
 
 .svc-live-url {
   margin-top: 12px;
-  font-size: 13px;
-  a { color: var(--text); }
+  font-size: 14px;
+  a { display: inline-block; padding-block: 4px; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 }
 
 .port-row {
@@ -743,6 +751,7 @@
 
 .var-head-actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 10px;
 }
@@ -959,10 +968,12 @@ form.ng-submitted input.ng-invalid {
   gap: 8px;
   min-width: 0;
 
-  span {
+  > span, > a {
     min-width: 0;
     overflow-wrap: anywhere;
   }
+  > a { padding-block: 4px; text-decoration: underline; text-underline-offset: 3px; }
+  app-copy-button { flex: none; }
 }
 
 .settings-layout {
@@ -1011,6 +1022,7 @@ form.ng-submitted input.ng-invalid {
 .svc-status-hint { max-width: 42rem; margin: 6px 0 0; color: var(--text-2); font-size: 14px; }
 .svc-flash { justify-content: space-between; flex-wrap: nowrap; }
 .svc-flash-dismiss { padding: 4px 8px; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.field + .toggle-field { margin-top: 12px; }
 .toggle-field { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 .add-service-form { display: flex; flex-direction: column; gap: 14px; }
 
@@ -1081,7 +1093,7 @@ form.ng-submitted input.ng-invalid {
   &.active { border-inline-start-color: var(--signal); color: var(--text); font-weight: 600; }
 }
 
-.sync-chip { font-size: 13px; font-weight: 500; }
+.sync-chip { flex: none; font-size: 13px; font-weight: 500; }
 .sync-chip.sync-live { color: var(--ok); }
 .sync-chip.sync-pending { color: var(--warn); }
 .sync-chip.sync-unsaved { color: var(--text); }

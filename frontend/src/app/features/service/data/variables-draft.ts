@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { EnvironmentVariable } from '@core/models';
 import { ProjectsApi } from '@core/projects-api.service';
+import { mergeVariables } from '@shared/env-file';
 import { ServiceStore } from './service.store';
 
 /**
@@ -31,6 +32,10 @@ export class VariablesDraft {
   add(): number {
     this.change(rows => [...rows, { key: '', value: '', isSecret: false }]);
     return this.rows().length - 1;
+  }
+
+  addAll(variables: EnvironmentVariable[]): void {
+    this.change(rows => mergeVariables(rows, variables));
   }
 
   edit(index: number, patch: Partial<EnvironmentVariable>): void {
