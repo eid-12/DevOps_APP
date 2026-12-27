@@ -5,6 +5,8 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.io.IOException;
@@ -121,5 +123,23 @@ class StackClientTest {
         answer(200, ACTIVE);
 
         assertThat(upsert(7).id()).isEqualTo(7);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "postgres://u:p@db:5432/x?a=b | \"postgres://u:p@db:5432/x?a=b\"",
+            "s3cret-Value_1.0/=           | s3cret-Value_1.0/=",
+            "pa$$w0rd$HOME                | \"pa\\$\\$w0rd\\$HOME\"",
+            "a #b                         | \"a #b\"",
+            "{\"k\":\"back\\slash\"}         | \"{\\\"k\\\":\\\"back\\\\slash\\\"}\""})
+    void aValueReachesTheContainerAsTyped(String typed, String written) {
+        assertThat(StackClient.asEnvFileValues(List.of(Map.of("name", "K", "value", typed))))
+                .containsExactly(Map.of("name", "K", "value", written));
+    }
+
+    @Test
+    void aValueOfSeveralLinesStaysOneValue() {
+        assertThat(StackClient.asEnvFileValues(List.of(Map.of("name", "KEY", "value", "one\ntwo\r\n"))))
+                .containsExactly(Map.of("name", "KEY", "value", "\"one\\ntwo\\r\\n\""));
     }
 }

@@ -16,11 +16,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /** Compose stacks: every deployed service is one. */
 @Component
 public class StackClient {
 
+    /** Reads the same in an env file with or without quotes. */
+    private static final Pattern PLAIN_VALUE = Pattern.compile("[A-Za-z0-9_./:@%+,=-]*");
     private static final Logger log = LoggerFactory.getLogger(StackClient.class);
     private static final ParameterizedTypeReference<List<PortainerStack>> STACKS = new ParameterizedTypeReference<>() {
     };
@@ -125,7 +128,7 @@ public class StackClient {
         body.put("stackFileContent", compose);
         body.put("endpointId", portainer.endpointId());
         if (env != null && !env.isEmpty()) {
-            body.put("env", env);
+            body.put("env", asEnvFileValues(env));
         }
         return portainer.http().post()
                 .uri(uri -> uri.path("/api/stacks/create/standalone/string")
@@ -146,7 +149,7 @@ public class StackClient {
         body.put("prune", true);
         body.put("pullImage", pullImage);
         if (env != null) {
-            body.put("env", env);
+            body.put("env", asEnvFileValues(env));
         }
         return portainer.http().put()
                 .uri(uri -> uri.path("/api/stacks/{id}").queryParam("endpointId", portainer.endpointId()).build(id))
@@ -158,6 +161,23 @@ public class StackClient {
                 .bodyToMono(PortainerStack.class)
                 .doOnSuccess(stack -> log.info("Updated Portainer stack id={}", id))
                 .doOnError(e -> log.error("Stack update failed for id {}: {}", id, e.getMessage()));
+    }
+
+    /**
+     * Portainer writes each value as it is into an env file, where Compose replaces {@code $NAME}, cuts the value at
+     * {@code " #"} and ends it at a line break. A value with anything but plain characters is therefore quoted, so
+     * the container gets exactly what the owner typed.
+     */
+    static List<Map<String, String>> asEnvFileValues(List<Map<String, String>> env) {
+        return env.stream().map(e -> Map.of("name", e.get("name"), "value", envFileValue(e.get("value")))).toList();
+    }
+
+    private static String envFileValue(String value) {
+        if (value == null || PLAIN_VALUE.matcher(value).matches()) {
+            return value == null ? "" : value;
+        }
+        return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$")
+                .replace("\n", "\\n").replace("\r", "\\r") + '"';
     }
 
     /** A stack that is already gone is fine; any other failure propagates, so a delete can stop. */

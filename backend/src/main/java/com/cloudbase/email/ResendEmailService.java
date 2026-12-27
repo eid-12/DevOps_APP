@@ -75,7 +75,7 @@ public class ResendEmailService implements EmailService {
     public void sendDeploymentEnabled(String toEmail, String name) {
         send(toEmail, "CloudBase - you're ready to deploy", EmailPage.titled("You can deploy now")
                 .text("Hi " + name + ", your account is approved. Create a project, add a service and put it online.")
-                .note("The Free plan limits memory, CPU and storage. Billing shows what you use.")
+                .note("The Free plan limits memory, CPU and storage. Usage shows what you use.")
                 .button("Open CloudBase", link("/dashboard")));
     }
 

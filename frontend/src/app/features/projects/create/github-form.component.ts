@@ -9,7 +9,7 @@ import { SelectComponent, SelectOption } from '@shared/ui/select.component';
 import { FormActionsComponent } from './form-actions.component';
 import { NEW_SERVICE_QUOTA } from './new-service-quota';
 import { NewVariablesComponent, namedVariables } from './new-variables.component';
-import { promptKind, suggestedName } from './source-prompt';
+import { freeName, promptKind, suggestedName } from './source-prompt';
 
 /** A new service built from a GitHub repository. */
 @Component({
@@ -57,6 +57,8 @@ import { promptKind, suggestedName } from './source-prompt';
 })
 export class GitHubFormComponent implements OnInit {
   readonly prompt = input('');
+  /** Names of the project's other services: a suggested name is none of them. */
+  readonly taken = input<string[]>([]);
   readonly busy = input.required<boolean>();
   readonly submitted = output<CreateServiceRequest>();
   readonly cancelled = output<void>();
@@ -86,7 +88,7 @@ export class GitHubFormComponent implements OnInit {
   ngOnInit(): void {
     const prompt = this.prompt().trim();
     this.form.patchValue({
-      name: suggestedName(prompt),
+      name: freeName(suggestedName(prompt), this.taken()),
       ...(promptKind(prompt) === 'github' ? { repositoryUrl: prompt } : {})
     });
     this.github.listRepositories().subscribe({
@@ -108,7 +110,7 @@ export class GitHubFormComponent implements OnInit {
     this.form.patchValue({
       repositoryUrl: repository.htmlUrl,
       branch: repository.defaultBranch || 'main',
-      ...(this.form.controls.name.value.trim() ? {} : { name: slugify(repository.name) })
+      ...(this.form.controls.name.value.trim() ? {} : { name: freeName(slugify(repository.name), this.taken()) })
     });
   }
 

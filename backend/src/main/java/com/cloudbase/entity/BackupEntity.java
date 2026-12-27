@@ -3,12 +3,14 @@ package com.cloudbase.entity;
 import com.cloudbase.model.BackupKind;
 import com.cloudbase.model.BackupStatus;
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
 import lombok.*;
 
 import java.time.Instant;
 
 /** One backup of a service's data; its file carries the same id. */
 @Entity
+@DynamicUpdate // only changed columns: concurrent writers do not undo each other's fields
 @Table(name = "service_backups")
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class BackupEntity {

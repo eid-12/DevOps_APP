@@ -23,3 +23,12 @@ export function suggestedName(text: string): string {
   const path = promptKind(prompt) === 'docker' ? parseDockerImageRef(prompt).imageName : prompt;
   return slugify(promptKind(prompt) === 'name' ? prompt : path.split('/').pop() ?? '');
 }
+
+/** The name itself, or with the first number that makes it free: a project's services reach each other by name. */
+export function freeName(name: string, taken: string[]): string {
+  if (!name) return name;
+  const used = new Set(taken.map(other => other.trim().toLowerCase()));
+  let free = name;
+  for (let number = 2; used.has(free.toLowerCase()); number++) free = `${name}-${number}`;
+  return free;
+}

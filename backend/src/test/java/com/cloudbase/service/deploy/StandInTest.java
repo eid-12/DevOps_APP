@@ -41,7 +41,7 @@ class StandInTest {
     private final ContainerClient containers = mock(ContainerClient.class);
     private final EdgeRouter edge = mock(EdgeRouter.class);
     private final TenantRoutingService routing = mock(TenantRoutingService.class);
-    private final StandIn standIn = new StandIn(compose, containers, edge, routing, 50, 1, 0);
+    private final StandIn standIn = new StandIn(compose, containers, edge, routing, 50, 1, 0, 20);
     private final ServiceEntity app = ServiceEntity.builder().id("s").name("web").sourceType(ServiceSourceType.DOCKER)
             .portainerStackId(7).project(ProjectEntity.builder().id("p").ownerId("u").name("p").build()).build();
 
@@ -125,5 +125,13 @@ class StandInTest {
         InOrder order = inOrder(routing, containers);
         order.verify(routing).endDetour("s");
         order.verify(containers).remove("cb-s-next");
+    }
+
+    @Test
+    void anErrorPageIsAnAnswerButSilenceIsNot() {
+        when(edge.ask(any(), anyInt(), any())).thenReturn(Mono.just(EdgeRouter.NO_ANSWER), Mono.just(500));
+        assertTrue(standIn.answersSoon("cb-s", app, "app.example.test", () -> { }));
+        when(edge.ask(any(), anyInt(), any())).thenReturn(Mono.just(EdgeRouter.NO_ANSWER));
+        assertFalse(standIn.answersSoon("cb-s", app, "app.example.test", () -> { }));
     }
 }

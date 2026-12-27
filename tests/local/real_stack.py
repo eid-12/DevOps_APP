@@ -218,8 +218,13 @@ def tenant(tag, admin_token):
     return {'tag': tag, 'token': t, 'pid': pid}
 
 
-def deploy_service(tn, kind):
-    body = ({'name': f"{tn['tag']}-web", 'sourceType': 'DOCKER', 'sourceDetails': {'imageName': 'nginx', 'imageTag': '1.27-alpine', 'containerPort': 80},
+# What Compose would change if these went into its env file as they are.
+ODD_VALUES = {'ODD_DOLLAR': 'pa$$w0rd $HOME ${x}', 'ODD_QUOTES': 'it\'s "so" #1', 'ODD_LINES': 'one\ntwo\n', 'ODD_END': 'back\\n\\'}
+
+
+def deploy_service(tn, kind, name='web'):
+    body = ({'name': f"{tn['tag']}-{name}", 'sourceType': 'DOCKER', 'sourceDetails': {'imageName': 'nginx', 'imageTag': '1.27-alpine', 'containerPort': 80},
+             'envVars': [{'key': k, 'value': v, 'isSecret': False} for k, v in ODD_VALUES.items()],
              'quota': {'memoryMb': 64, 'cpuMilli': 200, 'storageGb': 0}} if kind == 'app' else
             {'name': f"{tn['tag']}-db", 'sourceType': 'DATABASE', 'sourceDetails': {'dbType': 'POSTGRESQL'},
              'quota': {'memoryMb': 256, 'cpuMilli': 200, 'storageGb': 1}})
@@ -354,7 +359,7 @@ def main():
 
         # 1. No guard: provisioning is refused before any tenant container exists.
         a = tenant('tenanta', admin)
-        sid, dep, _ = deploy_service(a, 'app')
+        sid, dep, _ = deploy_service(a, 'app', 'unguarded')
         check('[no guard] deploy is refused with an isolation message', dep.get('status') == 'FAILED'
               and 'reached a published port' in (dep.get('errorMessage') or ''), (dep.get('status'), dep.get('errorMessage')))
         check('[no guard] no tenant container was created', not docker('ps', '-aq', '--filter', 'name=^cb-svc-'))
@@ -371,6 +376,10 @@ def main():
                 if kind == 'app':
                     tn['host'] = full.get('subdomain') or ''
                     tn['app_sid'] = sid
+        for tn in tenants:
+            env = json.loads(docker('inspect', '-f', '{{json .Config.Env}}', tn['app']))
+            check(f"[deploy] tenant {tn['tag']}: variables reach the app exactly as typed",
+                  all(f'{k}={v}' in env for k, v in ODD_VALUES.items()), [e for e in env if e.startswith('ODD_')])
         mark_apps(tenants)
         time.sleep(3)
         isolation_checks('guard running', tenants)
@@ -398,7 +407,7 @@ def main():
         note(f"[rules deleted] service status shown to the owner: {q.get('status')}")
         notes = api('GET', '/api/notifications', token=tenants[0]['token'])[1] or []
         check('[rules deleted] the owner is told why', any('paused for safety' in str(n).lower() for n in notes), str(notes)[:200])
-        new_dep = deploy_service(tenants[0], 'app')[1]
+        new_dep = deploy_service(tenants[0], 'app', 'after-restart')[1]
         check('[rules deleted] new deploys are refused', new_dep.get('status') == 'FAILED', new_dep.get('status'))
 
         # 5. Guard back: tenants are started again and isolation holds.

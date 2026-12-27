@@ -239,4 +239,13 @@ class DeploymentPipelineTest {
         verify(standIns).retire(app);
         verify(recorder, never()).failed(any(), any(), any(), anyBoolean());
     }
+
+    @Test
+    void anImageThatAnswersNobodyIsLiveWithAWarning() {
+        app.setSourceType(ServiceSourceType.DOCKER);
+        when(compose.resolveContainerPort(app)).thenReturn(9999);
+        pipeline.enqueue("s", "d");
+        verify(recorder).stage(eq("d"), eq(DeploymentStatus.DEPLOYING), any(), contains("nothing answers on port 9999"));
+        verify(recorder).succeeded(any(), any(), any());
+    }
 }

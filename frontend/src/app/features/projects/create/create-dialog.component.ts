@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { Observable, map, of, switchMap, tap } from 'rxjs';
 import { AuthService } from '@core/auth.service';
 import { friendlyApiMessage } from '@core/friendly-error';
@@ -43,9 +43,9 @@ const HEADINGS: Record<PickedKind, string> = {
           <div class="pill pill-red notice" role="alert">{{ error() }}</div>
         }
         @switch (kind) {
-          @case ('github') { <app-github-form [prompt]="prompt()" [busy]="busy()" (submitted)="createService($event)" (cancelled)="back()" /> }
-          @case ('docker') { <app-docker-form [prompt]="prompt()" [busy]="busy()" (submitted)="createService($event)" (cancelled)="back()" /> }
-          @case ('database') { <app-database-form [prompt]="prompt()" [busy]="busy()" (submitted)="createService($event)" (cancelled)="back()" /> }
+          @case ('github') { <app-github-form [prompt]="prompt()" [taken]="taken()" [busy]="busy()" (submitted)="createService($event)" (cancelled)="back()" /> }
+          @case ('docker') { <app-docker-form [prompt]="prompt()" [taken]="taken()" [busy]="busy()" (submitted)="createService($event)" (cancelled)="back()" /> }
+          @case ('database') { <app-database-form [prompt]="prompt()" [taken]="taken()" [busy]="busy()" (submitted)="createService($event)" (cancelled)="back()" /> }
           @case ('empty') { <app-empty-project-form [prompt]="prompt()" [busy]="busy()" (submitted)="createProject($event)" (cancelled)="back()" /> }
         }
       </app-modal>
@@ -74,6 +74,7 @@ export class CreateDialogComponent {
   private readonly github = inject(GitHubOAuthService);
 
   protected readonly headings = HEADINGS;
+  protected readonly taken = computed(() => this.project()?.services.map(service => service.name) ?? []);
   protected readonly prompt = signal('');
   protected readonly kind = signal<PickedKind | null>(null);
   protected readonly busy = signal(false);

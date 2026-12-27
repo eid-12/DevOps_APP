@@ -59,12 +59,14 @@ public class ServiceProvisioningService {
     private final PlatformDomainService domains;
     private final ComposeGenerator compose;
     private final DeploymentLauncher launcher;
+    private final ServiceNames names;
     private final TransactionTemplate transactions;
 
     public ServiceProvisioningService(AccessGuard access, IdempotencyService idempotency, PlanQuotaService quotas,
                                       ServiceRepository services, CiBootstrapService ciBootstrap,
                                       PlatformDomainService domains, ComposeGenerator compose,
-                                      DeploymentLauncher launcher, TransactionTemplate transactions) {
+                                      DeploymentLauncher launcher, ServiceNames names,
+                                      TransactionTemplate transactions) {
         this.access = access;
         this.idempotency = idempotency;
         this.quotas = quotas;
@@ -73,6 +75,7 @@ public class ServiceProvisioningService {
         this.domains = domains;
         this.compose = compose;
         this.launcher = launcher;
+        this.names = names;
         this.transactions = transactions;
     }
 
@@ -118,6 +121,7 @@ public class ServiceProvisioningService {
         if (previewOf != null) {
             requireRoomForPreview(previewOf, request.name());
         }
+        String name = names.require(projectId, null, request.name());
         ServiceSourceType type = request.sourceType();
         ResourceQuota limits = request.quota() == null ? ResourceQuota.defaultQuota() : request.quota();
         ComposeInputValidator.requireResourceLimits(limits.memoryMb(), limits.cpuMilli(), limits.storageGb());
@@ -128,10 +132,10 @@ public class ServiceProvisioningService {
         ServiceEntity service = ServiceEntity.builder()
                 .id("svc-" + UUID.randomUUID().toString().substring(0, 8))
                 .project(project)
-                .name(request.name())
+                .name(name)
                 .previewOf(previewOf)
                 .sourceType(type)
-                .sourceDetails(SourceDetails.forCreate(type, request.name(), request.sourceDetails()))
+                .sourceDetails(SourceDetails.forCreate(type, name, request.sourceDetails()))
                 .status(ServiceStatus.PENDING)
                 .quotaMemoryMb(limits.memoryMb())
                 .quotaCpuMilli(limits.cpuMilli())

@@ -99,5 +99,34 @@ codes = sorted(burst(2, lambda i: request('POST', '/api/auth/reset-password', {'
               else request('POST', '/api/auth/change-password', {'currentPassword': PASSWORD, 'newPassword': 'Change-Mixed!1x'}, token)[0]))
 check(f'reset racing a password change: exactly one succeeds ({codes})', codes.count(200) == 1)
 
+# 4. saving something else on the account must never bring an old password back
+email, uid, token = new_user()
+current, undone, stop = PASSWORD, 0, threading.Event()
+session = [token]
+
+
+def keep_saving(i):
+    while not stop.is_set():
+        request('PUT', '/api/auth/profile', {'name': f'Race {i} {time.time()}'}, session[0])
+
+
+savers = [threading.Thread(target=keep_saving, args=(i,)) for i in range(4)]
+[s.start() for s in savers]
+for turn in range(20):
+    wanted = f'Saved-Meanwhile!{turn}x'
+    status, answer = request('POST', '/api/auth/change-password', {'currentPassword': current, 'newPassword': wanted}, session[0])
+    if status != 200:
+        undone += 1
+        break
+    session[0], current = answer['token'], wanted
+    time.sleep(0.1)
+    if request('GET', '/api/auth/me', token=session[0])[0] != 200:
+        undone += 1
+        break
+stop.set()
+[s.join() for s in savers]
+check(f'no password change is undone by a profile save at the same time ({turn + 1} changes)', undone == 0
+      and request('POST', '/api/auth/login', {'email': email, 'password': current})[0] == 200)
+
 print(f'{sum(results)}/{len(results)} race checks passed')
 sys.exit(0 if all(results) else 1)

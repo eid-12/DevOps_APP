@@ -6,7 +6,7 @@ import { SelectComponent, SelectOption } from '@shared/ui/select.component';
 import { FormActionsComponent } from './form-actions.component';
 import { NEW_SERVICE_QUOTA } from './new-service-quota';
 import { NewVariablesComponent, namedVariables } from './new-variables.component';
-import { promptKind, suggestedName } from './source-prompt';
+import { freeName, promptKind, suggestedName } from './source-prompt';
 
 const CUSTOM: SelectOption = {
   value: '',
@@ -78,6 +78,8 @@ const PRESETS: SelectOption[] = [
 })
 export class DockerFormComponent implements OnInit {
   readonly prompt = input('');
+  /** Names of the project's other services: a suggested name is none of them. */
+  readonly taken = input<string[]>([]);
   readonly busy = input.required<boolean>();
   readonly submitted = output<CreateServiceRequest>();
   readonly cancelled = output<void>();
@@ -99,7 +101,7 @@ export class DockerFormComponent implements OnInit {
 
   ngOnInit(): void {
     const prompt = this.prompt().trim();
-    this.form.patchValue({ name: suggestedName(prompt) });
+    this.form.patchValue({ name: freeName(suggestedName(prompt), this.taken()) });
     if (promptKind(prompt) === 'docker') {
       this.form.patchValue({ imageName: prompt });
       this.readImage();
@@ -111,7 +113,7 @@ export class DockerFormComponent implements OnInit {
     const preset = DOCKER_IMAGE_PRESETS.find(p => `${p.image}:${p.tag}` === value);
     if (!preset) return;
     this.form.patchValue({ imageName: preset.image, imageTag: preset.tag, containerPort: preset.port });
-    if (!this.form.controls.name.value.trim()) this.form.patchValue({ name: suggestedName(value) });
+    if (!this.form.controls.name.value.trim()) this.form.patchValue({ name: freeName(suggestedName(value), this.taken()) });
   }
 
   /** Someone pasting "name:tag" means both; the port follows the image. */

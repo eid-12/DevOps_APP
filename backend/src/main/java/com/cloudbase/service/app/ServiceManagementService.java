@@ -54,13 +54,14 @@ public class ServiceManagementService {
     private final ServiceLocks locks;
     private final VanitySubdomainService vanity;
     private final DockerJanitor janitor;
+    private final ServiceNames names;
     private final TransactionTemplate transactions;
 
     public ServiceManagementService(AccessGuard access, ServiceRepository services, DeploymentRepository deployments,
                                     PlanQuotaService quotas, CiBootstrapService ciBootstrap,
                                     ContainerRuntimeService runtime,
                                     DeploymentRecorder recorder, InfrastructureTeardown teardown, ServiceLocks locks,
-                                    VanitySubdomainService vanity, DockerJanitor janitor,
+                                    VanitySubdomainService vanity, DockerJanitor janitor, ServiceNames names,
                                     TransactionTemplate transactions) {
         this.access = access;
         this.services = services;
@@ -73,6 +74,7 @@ public class ServiceManagementService {
         this.locks = locks;
         this.vanity = vanity;
         this.janitor = janitor;
+        this.names = names;
         this.transactions = transactions;
     }
 
@@ -124,8 +126,9 @@ public class ServiceManagementService {
         if (service.getSourceType() == ServiceSourceType.DATABASE) {
             SourceDetails.pinDatabaseNames(service);
         }
-        if (request.name() != null && !request.name().isBlank()) {
-            service.setName(request.name().trim());
+        // An unchanged name is left alone: services made before this rule may share one, and must still be editable.
+        if (request.name() != null && !request.name().isBlank() && !request.name().trim().equals(service.getName())) {
+            service.setName(names.require(service.getProject().getId(), serviceId, request.name()));
         }
         Map<String, Object> before = SourceDetails.of(service);
         if (request.sourceDetails() != null) {

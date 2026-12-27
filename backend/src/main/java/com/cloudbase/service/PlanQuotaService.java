@@ -74,7 +74,7 @@ public class PlanQuotaService {
                 || now.storageGb() > FreePlanLimits.STORAGE_GB
                 || now.cpuMilli() > FreePlanLimits.CPU_MILLI) {
             throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
-                    "Over Free plan resource limits. Downsize RAM/CPU/storage before adding more. See Billing.");
+                    "Over Free plan resource limits. Downsize RAM/CPU/storage before adding more. See Usage.");
         }
     }
 
@@ -98,7 +98,7 @@ public class PlanQuotaService {
         if (extra > 0 && reserved + extra > limit) {
             throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED, "Free plan limit reached: " + what + " (max "
                     + limit + " " + unit + ", " + Math.max(0, limit - reserved) + " " + unit
-                    + " left). Delete resources or see Billing.");
+                    + " left). Delete a service, or see Usage.");
         }
     }
 

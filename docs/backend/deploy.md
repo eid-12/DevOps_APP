@@ -48,6 +48,10 @@ An app that answers now is never stopped before its new version answers:
 
 Replaced the plain way, with a short pause: databases, services with a volume (two versions must not write the same files), first deploys, and apps that do not answer HTTP. Watchtower's own updates of Docker-image services also pause briefly. The app runs twice for a moment, so it briefly uses twice its memory. `tests/local/live_update.py` proves this on a real engine under constant requests.
 
+Variables reach the container exactly as typed: Portainer hands them to Compose in an env file, so `StackClient` quotes every value Compose would otherwise change (`$NAME`, ` #`, quotes, line breaks). A Docker image that answers nobody on its port still counts as deployed, since it may be a worker; the deploy log then names the port.
+
+Names are unique inside a project (`ServiceNames`): a service's name is its address there.
+
 ## Branch previews (`PreviewService`)
 
 A preview is a second GitHub service in the same project with `preview_of` set: another branch, its own address, a copy of the variables (so also the same database), no volume. It deploys when the workflow run of that branch succeeds, never from `latest`; only the default branch moves that tag. Publishing deploys the preview's image tag to the original service. At most 3 per service, counted in the plan, removed 7 days after their last deploy.

@@ -1,4 +1,4 @@
-import { promptKind, suggestedName } from './source-prompt';
+import { freeName, promptKind, suggestedName } from './source-prompt';
 
 describe('promptKind', () => {
   it.each([
@@ -17,4 +17,13 @@ describe('suggestedName', () => {
     ['ghcr.io/me/api:v2', 'api'],
     ['My Shop!', 'my-shop']
   ])('names %j %s', (text, name) => expect(suggestedName(text)).toBe(name));
+});
+
+describe('freeName', () => {
+  it.each([
+    ['postgres', [], 'postgres'],
+    ['postgres', ['Postgres'], 'postgres-2'],
+    ['postgres', ['postgres', 'postgres-2'], 'postgres-3'],
+    ['', ['web'], '']
+  ])('%j among %j is %j', (name, taken, free) => expect(freeName(name, taken)).toBe(free));
 });

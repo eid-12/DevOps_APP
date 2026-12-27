@@ -6,7 +6,7 @@ import { DATABASE_OPTIONS } from '@shared/select-options';
 import { SelectComponent } from '@shared/ui/select.component';
 import { FormActionsComponent } from './form-actions.component';
 import { NEW_SERVICE_QUOTA } from './new-service-quota';
-import { suggestedName } from './source-prompt';
+import { freeName, suggestedName } from './source-prompt';
 
 /** A new database. Its data is always kept on a volume, where the engine expects it. */
 @Component({
@@ -35,6 +35,8 @@ import { suggestedName } from './source-prompt';
 })
 export class DatabaseFormComponent implements OnInit {
   readonly prompt = input('');
+  /** Names of the project's other services: a suggested name is none of them. */
+  readonly taken = input<string[]>([]);
   readonly busy = input.required<boolean>();
   readonly submitted = output<CreateServiceRequest>();
   readonly cancelled = output<void>();
@@ -48,14 +50,14 @@ export class DatabaseFormComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.form.patchValue({ name: suggestedName(this.prompt()) || this.preset().name });
+    this.form.patchValue({ name: freeName(suggestedName(this.prompt()) || this.preset().name, this.taken()) });
   }
 
   protected choose(engine: DatabaseType): void {
     const name = this.form.controls.name;
-    const suggested = !name.value.trim() || name.value === this.preset().name;
+    const suggested = !name.value.trim() || name.value === freeName(this.preset().name, this.taken());
     this.engine.set(engine);
-    if (suggested) name.setValue(this.preset().name);
+    if (suggested) name.setValue(freeName(this.preset().name, this.taken()));
   }
 
   protected submit(): void {

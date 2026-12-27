@@ -38,11 +38,13 @@ class StandIn {
     private final Duration answerWithin;
     private final Duration askEvery;
     private final Duration drain;
+    private final Duration noticeWithin;
 
     StandIn(ComposeGenerator compose, ContainerClient containers, EdgeRouter edge, TenantRoutingService routing,
             @Value("${cloudbase.deploy.answer-within-ms:180000}") long answerWithinMs,
             @Value("${cloudbase.deploy.ask-every-ms:2000}") long askEveryMs,
-            @Value("${cloudbase.deploy.drain-ms:5000}") long drainMs) {
+            @Value("${cloudbase.deploy.drain-ms:5000}") long drainMs,
+            @Value("${cloudbase.deploy.notice-within-ms:20000}") long noticeWithinMs) {
         this.compose = compose;
         this.containers = containers;
         this.edge = edge;
@@ -50,6 +52,7 @@ class StandIn {
         this.answerWithin = Duration.ofMillis(answerWithinMs);
         this.askEvery = Duration.ofMillis(askEveryMs);
         this.drain = Duration.ofMillis(drainMs);
+        this.noticeWithin = Duration.ofMillis(noticeWithinMs);
     }
 
     /**
@@ -122,6 +125,22 @@ class StandIn {
             }
             pause(askEvery);
         }
+    }
+
+    /**
+     * Whether anything answers on the app's port shortly after its start, an error page included. For images that may
+     * well be workers without a web address: the answer is a hint for the owner, not a verdict on the deploy.
+     */
+    boolean answersSoon(String container, ServiceEntity service, String host, Runnable stillWanted) {
+        long deadline = System.nanoTime() + noticeWithin.toNanos();
+        while (ask(container, service, host) == EdgeRouter.NO_ANSWER) {
+            if (System.nanoTime() >= deadline) {
+                return false;
+            }
+            pause(askEvery);
+            stillWanted.run();
+        }
+        return true;
     }
 
     private void requireAlive(String container) {

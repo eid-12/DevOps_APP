@@ -237,6 +237,10 @@ class DeploymentPipeline {
         if (standInServes || service.getSourceType() == ServiceSourceType.GITHUB) {
             standIns.requireAnswer(compose.resolveContainerName(service), service, address(service),
                     () -> requireWanted(deploymentId, true));
+        } else if (!standIns.answersSoon(compose.resolveContainerName(service), service, address(service),
+                () -> requireWanted(deploymentId, true))) {
+            deploying(deploymentId, "Warning: nothing answers on port " + compose.resolveContainerPort(service)
+                    + " yet. If this app has a web page, check the port in Settings and that it listens on 0.0.0.0.");
         }
     }
 
