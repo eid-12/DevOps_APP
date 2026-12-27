@@ -53,7 +53,8 @@ public class ServiceRuntimeService {
         List<LogLine> out = new ArrayList<>(latestDeployLog(serviceId, Math.max(40, Math.min(80, lines))));
         List<LogLine> container = containerLog(service, lines);
         if (!out.isEmpty() && !container.isEmpty()) {
-            out.add(line("split-container", Instant.now(), "info", "system", "── Container logs ──"));
+            // As old as the first line below it, so the page clears the heading together with its lines.
+            out.add(new LogLine("split-container", container.get(0).timestamp(), "info", "system", "── Container logs ──"));
         }
         out.addAll(container);
         if (out.isEmpty()) {

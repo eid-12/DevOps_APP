@@ -13,12 +13,18 @@ export class CloudBaseTitleStrategy extends TitleStrategy {
   private readonly document = inject(DOCUMENT);
   private readonly locale = inject(PublicLocaleService);
 
+  /** Path and route title of the page that is open. */
+  private open = '';
+
   override updateTitle(snapshot: RouterStateSnapshot): void {
     this.locale.setPath(snapshot.url);
     const homepage = this.locale.isHome();
     const seo = this.locale.seo();
     const page = this.buildTitle(snapshot);
-    this.title.setTitle(homepage ? seo.title : (page || 'CloudBase'));
+    const opened = `${snapshot.url.split(/[?#]/)[0]} ${page ?? ''}`;
+    // Another tab of the same page keeps the title the page gave itself, such as the name of its service.
+    if (homepage || opened !== this.open) this.title.setTitle(homepage ? seo.title : (page || 'CloudBase'));
+    this.open = opened;
     this.document.documentElement.lang = seo.lang;
     this.document.documentElement.dir = seo.dir;
     this.meta.updateTag({ name: 'description', content: seo.description });

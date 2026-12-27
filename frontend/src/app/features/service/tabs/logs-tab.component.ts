@@ -80,6 +80,8 @@ export class LogsTabComponent {
         return '';
       case 'BUILDING':
         return 'Showing the build. The app’s own logs appear once it is running.';
+      case 'DEPLOYING':
+        return 'Showing the deploy. The app’s own logs appear once it is running.';
       case 'FAILED':
         return 'Showing the last deploy, which failed before the app was running.';
       default:

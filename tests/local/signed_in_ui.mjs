@@ -79,7 +79,9 @@ await p.getByLabel('Search logs').fill('');
 await p.getByRole('button', { name: 'Clear' }).click();
 await Promise.all([p.waitForResponse(r => r.url().includes('/logs')), p.getByRole('button', { name: 'Refresh' }).click()]);
 await p.waitForTimeout(300);
-check('cleared lines do not come back', await p.getByText('Deploy queued').count() === 0);
+check('cleared lines do not come back', await p.getByText('Deploy queued').count() === 0 && await p.getByText('── Container logs ──').count() === 0);
+await p.getByRole('navigation', { name: 'Service' }).getByRole('button', { name: 'Metrics' }).click(); await p.waitForURL(/tab=metrics/); await p.waitForTimeout(300);
+check('the browser tab keeps the name of the service on its other tabs', /plain/.test(await p.title()), await p.title());
 
 // Variables of a new service
 await p.goto(`${WEB}/projects/${project.id}`);
