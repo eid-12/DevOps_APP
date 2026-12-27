@@ -128,8 +128,8 @@
 .app-shell-footer-hidden .footer { display: none; }
 
 .footer { border-top: 1px solid var(--border-strong); color: var(--muted); font-size: 14px; }
-.footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 32px; padding: 22px 0 30px; }
+.footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 10px 32px; padding: 22px 0 30px; }
 .footer-contact { display: flex; flex-wrap: wrap; gap: 8px 24px; }
-.footer-contact-link { color: var(--text); text-decoration: underline; text-underline-offset: 3px;
+.footer-contact-link { padding-block: 6px; color: var(--text); text-decoration: underline; text-underline-offset: 3px;
   &:hover { text-decoration-thickness: 2px; }
 }

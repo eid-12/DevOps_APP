@@ -73,6 +73,24 @@ export const publicCopy = {
           "Logs",
           "Services"
         ]
+      },
+      {
+        "title": "Safe updates",
+        "desc": "A new version takes over only once it answers, so visitors see no downtime. Try a branch at its own address before you publish it.",
+        "tags": [
+          "No downtime",
+          "Previews",
+          "Rollback"
+        ]
+      },
+      {
+        "title": "Backups",
+        "desc": "Databases and app volumes are saved every day. Restore a backup or download it whenever you need it.",
+        "tags": [
+          "Daily",
+          "Restore",
+          "Download"
+        ]
       }
     ],
     "infrastructure": "Technology",

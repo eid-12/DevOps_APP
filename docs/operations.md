@@ -112,6 +112,8 @@ The first deploy of the `sv` release signs every user out once (earlier tokens h
 3. On Portainer, update stack **cloudbase-platform** with the two image lines pinned to `<sha>@<digest>` and pull enabled.
 4. Take a database backup first: `pg_dump -U cloudbase -d cloudbase -Fc` inside `cloudbase-postgres`.
 
+Frontend pages: the home page (`index.html`, `ar/index.html`) is finished HTML written by the build; every other address starts from `index.csr.html`. An address outside the list in `frontend/nginx.conf` answers 404, so a new top-level route must be added there too.
+
 Frontend cache: `index.html` is `Cache-Control: no-store` so a stale SPA chunk is less likely after a roll.
 
 ## Custom domain ownership

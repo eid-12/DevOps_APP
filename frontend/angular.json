@@ -13,6 +13,8 @@
           "options": {
             "outputPath": "dist/cloudbase-frontend",
             "browser": "src/main.ts",
+            "server": "src/main.server.ts",
+            "outputMode": "static",
             "index": "src/index.html",
             "tsConfig": "tsconfig.app.json",
             "polyfills": ["zone.js"],

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { concat, take, tap, timer } from 'rxjs';
 
@@ -44,7 +44,13 @@ export class TerminalDemoComponent {
   protected readonly typed = computed(() => COMMAND.slice(0, this.characters()));
   protected readonly shown = computed(() => OUTPUT.slice(0, this.lines()));
 
+  private readonly destroyRef = inject(DestroyRef);
+
   constructor() {
+    afterNextRender(() => this.play());
+  }
+
+  private play(): void {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.characters.set(COMMAND.length);
       this.lines.set(OUTPUT.length);
@@ -52,6 +58,6 @@ export class TerminalDemoComponent {
     }
     const type = timer(START_MS, KEY_MS).pipe(take(COMMAND.length), tap(i => this.characters.set(i + 1)));
     const answer = timer(LINE_MS, LINE_MS).pipe(take(OUTPUT.length), tap(i => this.lines.set(i + 1)));
-    concat(type, answer).pipe(takeUntilDestroyed()).subscribe();
+    concat(type, answer).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
   }
 }

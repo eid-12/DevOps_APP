@@ -41,6 +41,11 @@ for (const p of ['/.env', '/.git/config', '/.well-known/../.env']) {
   const r = await get(p);
   check(`${p} is 404`, r.status === 404, String(r.status));
 }
+for (const p of ['/no-such-page', '/wp-login.php', '/authx']) {
+  const r = await get(p);
+  const missing = security.filter(h => !r.headers.get(h));
+  check(`${p} is 404 with security headers, not cached`, r.status === 404 && !missing.length && /no-store/.test(r.headers.get('cache-control') ?? ''), `${r.status} missing ${missing}`);
+}
 const api = await get('/api/public/app-config');
 check('/api proxies to the backend', api.status === 200, String(api.status));
 

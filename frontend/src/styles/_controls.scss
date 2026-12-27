@@ -310,7 +310,8 @@ input[type='checkbox'], input[type='radio'] { width: 16px; height: 16px; accent-
 }
 
 .auth-link {
-  padding: 2px 0;
+  padding: 6px 0; // easy to hit on a phone without moving the lines around it
+  margin: -4px 0;
   border: 0;
   background: transparent;
   color: var(--text);

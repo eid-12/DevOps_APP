@@ -78,8 +78,12 @@ export const routes: Routes = [
           import('./features/admin/admin.routes').then(m => m.ADMIN_ROUTES)
       },
       { path: 'wizard', redirectTo: 'dashboard', pathMatch: 'full' },
-      { path: 'activity', redirectTo: 'billing', pathMatch: 'full' }
+      { path: 'activity', redirectTo: 'billing', pathMatch: 'full' },
+      {
+        path: '**',
+        title: 'Page not found · CloudBase',
+        loadComponent: () => import('./features/not-found/not-found-page.component').then(m => m.NotFoundPageComponent)
+      }
     ]
-  },
-  { path: '**', redirectTo: '' }
+  }
 ];

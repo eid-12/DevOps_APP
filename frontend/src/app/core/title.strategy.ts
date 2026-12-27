@@ -43,7 +43,7 @@ export class CloudBaseTitleStrategy extends TitleStrategy {
       for (const [language, href] of [['en', homeSeo.en.url], ['ar', homeSeo.ar.url], ['x-default', homeSeo.en.url]]) {
         const link = this.document.createElement('link');
         link.rel = 'alternate'; link.hreflang = language; link.href = href;
-        link.dataset['publicHome'] = 'true'; this.document.head.appendChild(link);
+        link.setAttribute('data-public-home', 'true'); this.document.head.appendChild(link);
       }
     }
   }

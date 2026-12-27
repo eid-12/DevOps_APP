@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, afterNextRender, computed, inject, signal } from '@angular/core';
 import { catchError, of, timeout } from 'rxjs';
 import { PublicLocaleService } from '@core/public-locale.service';
 import { environment } from '@env/environment';
@@ -36,7 +36,7 @@ export class PlatformStatusComponent {
   protected readonly copy = inject(PublicLocaleService).copy;
   private readonly http = inject(HttpClient);
 
-  protected readonly loading = signal(false);
+  protected readonly loading = signal(true);
   private readonly status = signal<PlatformStatus | null>(null);
 
   protected readonly headline = computed(() => {
@@ -64,7 +64,7 @@ export class PlatformStatusComponent {
   });
 
   constructor() {
-    this.load();
+    afterNextRender(() => this.load());
   }
 
   protected load(): void {

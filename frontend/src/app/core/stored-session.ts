@@ -33,26 +33,29 @@ function readClaims(token: string): TokenClaims | null {
   }
 }
 
+/** None while the home page is prerendered, where there is no visitor. */
+const storage = () => typeof window === 'undefined' ? null : localStorage;
+
 export function readStoredToken(): string {
-  return localStorage.getItem(TOKEN_KEY) ?? '';
+  return storage()?.getItem(TOKEN_KEY) ?? '';
 }
 
 export function readStoredUser(): UserAccount | null {
   try {
-    return JSON.parse(localStorage.getItem(USER_KEY) ?? 'null') as UserAccount | null;
+    return JSON.parse(storage()?.getItem(USER_KEY) ?? 'null') as UserAccount | null;
   } catch {
     return null;
   }
 }
 
 export function storeToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
+  storage()?.setItem(TOKEN_KEY, token);
 }
 
 export function storeUser(user: UserAccount): void {
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  storage()?.setItem(USER_KEY, JSON.stringify(user));
 }
 
 export function clearStoredSession(): void {
-  [TOKEN_KEY, USER_KEY, OLD_EXPIRY_KEY].forEach(key => localStorage.removeItem(key));
+  [TOKEN_KEY, USER_KEY, OLD_EXPIRY_KEY].forEach(key => storage()?.removeItem(key));
 }

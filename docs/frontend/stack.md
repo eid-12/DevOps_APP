@@ -64,8 +64,11 @@ the radius are CSS variables in `_tokens.scss`: change them there, never in a co
 | `_widgets.scss` | Pickers, tables, notifications, PrimeNG selects |
 | `_utilities.scss` | Spacing and layout helpers |
 
-The interface is English. Arabic exists for search: the metadata and the `/ar/` page, written by
-`scripts/localize-home.mjs` from `core/public-home.json`.
+The interface is English. Arabic exists for search: the `/ar/` page and its metadata from `core/public-home.json`.
+
+The build writes `/` and `/ar/` out as finished HTML (`main.server.ts`), so their text shows before any script runs;
+`scripts/localize-home.mjs` then checks both. Code that runs on these pages must not touch `window` or
+`localStorage` while they are written: use `afterNextRender`. All other pages are drawn in the browser.
 
 ## Live updates
 
