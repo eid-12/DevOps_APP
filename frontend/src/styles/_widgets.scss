@@ -469,6 +469,7 @@
   .navbar .notif-bell, .navbar .notif-bell-btn { width: 100%; }
   .navbar .notif-bell-btn { display: inline-flex; justify-content: center; gap: 8px; }
   .navbar .notif-bell-label { display: inline; }
+  .navbar .notif-badge { position: static; }
 }
 
 /* Tags inside selects describe, they never warn. */

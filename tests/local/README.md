@@ -20,7 +20,7 @@ python tests/local/lab.py stop            # removes only this lab's labelled con
   suites run under the production CSP. The lab copy of the CSP adds `report-uri /csp-report`: after each suite, any
   `/csp-report` line in `docker logs <prefix>-nginx` is a violation. `node tests/local/headers_check.mjs` checks the
   headers, `index.html` no-store, one-year caching limited to content-hashed files, and dotfile 404s.
-  `signed_in_ui.mjs` checks pasting a .env file, unsaved variables, and tabs and users on a phone. `first_visit.mjs` checks the prerendered home page, the "page does not exist" page and the sign-in titles.
+  `signed_in_ui.mjs` checks pasting a .env file, unsaved variables, searching and downloading logs, creating a service with variables, and tabs and users on a phone. `first_visit.mjs` checks the prerendered home page, the "page does not exist" page and the sign-in titles.
 - `verify_api.py` needs a fresh lab and must run before `browser.mjs` (it creates the fixtures). `ws_verify.mjs` also
   registers fixed accounts, so run it once per lab. `browser.mjs` resets its fixture and can be re-run.
 - `rollback_check.py --old-jar <jar> --new-jar <jar>` (lab started with the new jar and default token lifetime) proves

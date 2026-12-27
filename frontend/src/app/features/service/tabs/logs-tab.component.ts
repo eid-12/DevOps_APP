@@ -3,14 +3,14 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { EMPTY, Subject, catchError, debounceTime, exhaustMap, filter, merge, switchMap, timer } from 'rxjs';
-import { LogLevel, ServiceLogLine } from '@core/models';
+import { ServiceLogLine } from '@core/models';
 import { ProjectsApi } from '@core/projects-api.service';
 import { RealtimeService } from '@core/realtime.service';
 import { StickToBottomDirective } from '@shared/directives/stick-to-bottom.directive';
+import { saveFile } from '@shared/save-file';
 import { SelectComponent, SelectOption } from '@shared/ui/select.component';
+import { LevelFilter, filterLogs, logsAsText } from '../data/log-filter';
 import { ServiceStore } from '../data/service.store';
-
-type LevelFilter = LogLevel | 'all';
 
 const LEVELS: SelectOption<LevelFilter>[] = [
   { value: 'all', label: 'All levels', icon: 'pi pi-list' },
@@ -33,10 +33,12 @@ const SETTLE_MS = 800;
       <div class="svc-panel-head">
         <h3>Logs</h3>
         <div class="logs-toolbar">
+          <input type="search" class="logs-search" placeholder="Search logs" aria-label="Search logs" [(ngModel)]="text" />
           <app-select label="Log level" [compact]="true" [options]="levels" [(value)]="level" />
           <label class="toggle-inline"><input type="checkbox" [(ngModel)]="live" /> Live</label>
           <button type="button" class="btn btn-ghost btn-sm" (click)="refresh.next()">Refresh</button>
-          <button type="button" class="btn btn-ghost btn-sm" (click)="lines.set([])">Clear</button>
+          <button type="button" class="btn btn-ghost btn-sm" (click)="clear()" [disabled]="!lines().length">Clear</button>
+          <button type="button" class="btn btn-ghost btn-sm" title="Save the lines shown here as a text file" (click)="download()" [disabled]="!shown().length">Download</button>
         </div>
       </div>
       @if (hint(); as hint) {
@@ -50,7 +52,7 @@ const SETTLE_MS = 800;
             <span class="log-msg">{{ line.message }}</span>
           </div>
         } @empty {
-          <div class="muted u-p-16">No log lines to show.</div>
+          <div class="muted u-p-16">{{ lines().length && (text().trim() || level() !== 'all') ? 'No line matches the search.' : 'No log lines to show.' }}</div>
         }
       </div>
     </section>
@@ -63,14 +65,15 @@ export class LogsTabComponent {
 
   protected readonly levels = LEVELS;
   protected readonly level = signal<LevelFilter>('all');
-  protected readonly live = signal(false);
+  protected readonly text = signal('');
+  /** Time of the newest line when the screen was cleared; reading the logs again does not bring those back. */
+  private readonly clearedAt = signal('');
+  protected readonly live = signal(true);
   protected readonly lines = signal<ServiceLogLine[]>([]);
   protected readonly refresh = new Subject<void>();
 
-  protected readonly shown = computed(() => {
-    const level = this.level();
-    return level === 'all' ? this.lines() : this.lines().filter(line => line.level === level);
-  });
+  protected readonly shown = computed(() =>
+    filterLogs(this.lines(), { level: this.level(), text: this.text(), after: this.clearedAt() }));
   protected readonly hint = computed(() => {
     switch (this.store.service()?.status) {
       case 'RUNNING':
@@ -103,5 +106,14 @@ export class LogsTabComponent {
       exhaustMap(() => this.api.getLogs(serviceId).pipe(catchError(() => EMPTY))),
       takeUntilDestroyed()
     ).subscribe(lines => this.lines.set(lines));
+  }
+
+  protected clear(): void {
+    this.clearedAt.set(this.lines().at(-1)?.timestamp ?? '');
+  }
+
+  protected download(): void {
+    const name = `${this.store.service()?.name ?? 'service'}-logs-${new Date().toISOString().slice(0, 16).replace(':', '')}.txt`;
+    saveFile(new Blob([logsAsText(this.shown())], { type: 'text/plain' }), name);
   }
 }

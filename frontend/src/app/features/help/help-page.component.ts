@@ -27,6 +27,18 @@ const TOPICS: ReadonlyArray<{ title: string; text: string; link: string; action:
     action: 'Open projects'
   },
   {
+    title: 'Variables & secrets',
+    text: 'Set them while adding a service or on its Variables tab. Paste a whole .env file into a KEY field to add everything at once. Changes apply on the next deploy.',
+    link: '/dashboard',
+    action: 'Open projects'
+  },
+  {
+    title: 'Find a problem',
+    text: 'The Logs tab follows your app live. Search it, show errors only, or download the lines to send them to someone.',
+    link: '/dashboard',
+    action: 'Open projects'
+  },
+  {
     title: 'Preview a branch',
     text: 'On the Overview of a GitHub service, make a preview of another branch. It runs at its own address; Publish puts exactly that version on your live service.',
     link: '/dashboard',

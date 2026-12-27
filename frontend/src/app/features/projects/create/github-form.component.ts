@@ -3,18 +3,19 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { AuthService } from '@core/auth.service';
 import { friendlyApiMessage } from '@core/friendly-error';
 import { GitHubOAuthService } from '@core/github-oauth.service';
-import { CreateServiceRequest, GitHubRepo } from '@core/models';
+import { CreateServiceRequest, EnvironmentVariable, GitHubRepo } from '@core/models';
 import { slugify } from '@shared/slug';
 import { SelectComponent, SelectOption } from '@shared/ui/select.component';
 import { FormActionsComponent } from './form-actions.component';
 import { NEW_SERVICE_QUOTA } from './new-service-quota';
+import { NewVariablesComponent, namedVariables } from './new-variables.component';
 import { promptKind, suggestedName } from './source-prompt';
 
 /** A new service built from a GitHub repository. */
 @Component({
   selector: 'app-github-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormActionsComponent, ReactiveFormsModule, SelectComponent],
+  imports: [FormActionsComponent, NewVariablesComponent, ReactiveFormsModule, SelectComponent],
   template: `
     <form class="add-service-form" [formGroup]="form" (ngSubmit)="submit()">
       <div class="field">
@@ -48,6 +49,7 @@ import { promptKind, suggestedName } from './source-prompt';
         <label for="new-branch">Branch</label>
         <input id="new-branch" formControlName="branch" placeholder="main" autocomplete="off" />
       </div>
+      <app-new-variables [(rows)]="variables" />
       <p class="create-form-hint">Root directory, build command and health check are in the service’s settings.</p>
       <app-form-actions label="Deploy" [busy]="busy()" [invalid]="form.invalid" (cancelled)="cancelled.emit()" />
     </form>
@@ -76,6 +78,7 @@ export class GitHubFormComponent implements OnInit {
     tag: repo.isPrivate ? 'Private' : 'Public'
   })));
   protected readonly picked = signal('');
+  protected readonly variables = signal<EnvironmentVariable[]>([]);
   protected readonly loading = signal(true);
   protected readonly error = signal('');
   protected readonly urlHint = computed(() => `https://github.com/${this.auth.githubUsername() || 'user'}/my-repo`);
@@ -121,7 +124,7 @@ export class GitHubFormComponent implements OnInit {
         autoDeploy: true,
         runtime: 'node'
       },
-      envVars: [],
+      envVars: namedVariables(this.variables()),
       quota: NEW_SERVICE_QUOTA
     });
   }

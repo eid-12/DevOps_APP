@@ -445,7 +445,6 @@
 .log-level {
   font-weight: 600;
   font-size: 12.5px;
-  padding-top: 2px;
 }
 
 .log-msg { color: var(--text); word-break: break-word; }
@@ -1155,4 +1154,7 @@ form.ng-submitted input.ng-invalid {
 @media (max-width: $bp-md) {
   .log-line { grid-template-columns: 62px minmax(0, 1fr); gap: 0 8px; padding: 4px 10px; }
   .log-msg { grid-column: 1 / -1; }
+  .logs-panel .svc-panel-head { flex-wrap: wrap; }
+  .logs-toolbar { width: 100%; }
+  .logs-toolbar .logs-search:not([type='checkbox']) { width: 100%; min-height: 40px; font-size: 16px; }
 }

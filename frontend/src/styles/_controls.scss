@@ -261,6 +261,9 @@ input[type='checkbox'], input[type='radio'] { width: 16px; height: 16px; accent-
   &:hover:not(:disabled) { background: var(--tint); }
 }
 
+// In a form longer than the screen the buttons stay in sight.
+.add-service-form > app-form-actions { display: block; position: sticky; bottom: -24px; z-index: 1; margin: 0 -24px -24px; padding: 0 24px 20px; background: var(--surface); }
+
 .modal-desc { margin: 0 0 18px; color: var(--muted); }
 .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 12px; }
 

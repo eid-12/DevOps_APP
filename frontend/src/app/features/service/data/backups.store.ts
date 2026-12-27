@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, Subscription, finalize, switchMap, timer } from 'rxjs';
 import { Backup } from '@core/models';
 import { ProjectsApi } from '@core/projects-api.service';
+import { saveFile } from '@shared/save-file';
 import { downloadName, isBusy } from './backup-view';
 import { ServiceStore } from './service.store';
 
@@ -97,10 +98,5 @@ export class BackupsStore {
 
 function save(response: HttpResponse<Blob>, backup: Backup): void {
   if (!response.body) return;
-  const url = URL.createObjectURL(response.body);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = downloadName(response.headers.get('Content-Disposition'), backup);
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  saveFile(response.body, downloadName(response.headers.get('Content-Disposition'), backup));
 }

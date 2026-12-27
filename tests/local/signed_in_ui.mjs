@@ -62,6 +62,44 @@ check('they are saved', Object.keys(saved).length === 3 && saved.API_KEY?.isSecr
 await p.getByRole('link', { name: 'Usage' }).click(); await p.waitForURL('**/billing');
 check('after saving there is no question', asked === 1);
 
+// Logs
+for (let i = 0; i < 40 && (await api('GET', `/api/projects/services/${service.id}`, undefined, u.token)).status !== 'RUNNING'; i++) await new Promise(r => setTimeout(r, 500));
+await p.goto(at('logs'));
+const lines = p.locator('.log-line');
+await lines.nth(3).waitFor();
+const all = await lines.count();
+await p.getByLabel('Search logs').fill('QUEUED');
+check('a search shows only the matching lines', await lines.count() >= 1 && await lines.count() < all && (await lines.allInnerTexts()).every(t => /queued/i.test(t)));
+const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download' }).click()]);
+const text = readFileSync(await file.path(), 'utf8');
+check('the lines shown can be downloaded', /^plain-logs-.*\.txt$/.test(file.suggestedFilename()) && /^2\d{3}-.*queued/im.test(text) && text.trim().split('\n').length === await lines.count(), file.suggestedFilename());
+await p.getByLabel('Search logs').fill('no such words');
+check('a search without a result says so', await p.getByText('No line matches the search.').isVisible());
+await p.getByLabel('Search logs').fill('');
+await p.getByRole('button', { name: 'Clear' }).click();
+await Promise.all([p.waitForResponse(r => r.url().includes('/logs')), p.getByRole('button', { name: 'Refresh' }).click()]);
+await p.waitForTimeout(300);
+check('cleared lines do not come back', await p.getByText('Deploy queued').count() === 0);
+
+// Variables of a new service
+await p.goto(`${WEB}/projects/${project.id}`);
+await p.getByRole('button', { name: /Add service/ }).first().click();
+await p.locator('.create-picker-input').fill('nginx:alpine'); await p.keyboard.press('Enter');
+await p.locator('#new-image').waitFor();
+await p.waitForTimeout(400);
+check('Enter opens the filled form and does not send it', await p.locator('#new-image').inputValue() === 'nginx' && (await api('GET', '/api/projects', undefined, u.token)).find(x => x.id === project.id).services.length === 1);
+const submit = p.getByRole('dialog').getByRole('button', { name: 'Add service' });
+const place = await submit.boundingBox();
+check('the button of a long form is in sight', place.y + place.height <= 834, JSON.stringify(place));
+await p.locator('#new-name').fill('second');
+await p.getByRole('dialog').getByRole('button', { name: '+ Add' }).click();
+await paste(p.getByRole('dialog').getByLabel('Variable name'), 'MODE=fast\nDB_PASSWORD=pw1');
+await submit.click();
+await p.getByRole('dialog').waitFor({ state: 'detached' });
+const second = (await api('GET', '/api/projects', undefined, u.token)).find(x => x.id === project.id).services.find(s => s.name === 'second');
+const made = (await api('GET', `/api/projects/services/${second.id}`, undefined, u.token)).envVars;
+check('a new service starts with its pasted variables, the password as a secret', made.MODE?.value === 'fast' && made.MODE.isSecret === false && made.DB_PASSWORD?.isSecret === true, JSON.stringify(made));
+
 const m = await session(u.user.email, { width: 390, height: 844 });
 for (const tab of ['variables', 'settings']) {
   await m.goto(at(tab)); await m.locator('.svc-tab.active').waitFor(); await m.waitForTimeout(500);

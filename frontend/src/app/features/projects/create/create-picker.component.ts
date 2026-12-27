@@ -23,7 +23,7 @@ const DETECTED: Record<PromptKind, string> = { github: 'GitHub', docker: 'Docker
           [attr.aria-label]="placeholder()"
           [placeholder]="placeholder()"
           [(ngModel)]="prompt"
-          (keydown.enter)="enter()"
+          (keydown.enter)="enter($event)"
         />
         @if (detected(); as kind) { <span class="create-picker-detect">{{ labels[kind] }}</span> }
         <kbd class="create-picker-enter">Enter</kbd>
@@ -97,7 +97,8 @@ export class CreatePickerComponent {
     this.allowEmpty() ? 'GitHub URL, docker image:tag, or project name…' : 'GitHub URL or docker image:tag…');
 
   /** Enter goes where the text points; a plain name only means something for a new project. */
-  protected enter(): void {
+  protected enter(event: Event): void {
+    event.preventDefault(); // else the same key press would also submit the form that opens
     const kind = this.detected();
     if (kind === 'name') {
       if (this.allowEmpty()) this.picked.emit('empty');

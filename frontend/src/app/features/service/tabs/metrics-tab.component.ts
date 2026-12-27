@@ -41,7 +41,9 @@ const FAILED: ServiceMetrics = { available: false, error: 'The readings could no
         </div>
       } @else if (metrics(); as metrics) {
         <div class="panel svc-panel">
-          <p class="muted">{{ metrics.error || 'No readings yet. They appear while the service is running.' }}</p>
+          <p class="muted">{{ metrics.error || (store.service()?.status === 'RUNNING'
+            ? 'No readings yet. The first ones appear a few minutes after the start.'
+            : 'No readings yet. They appear while the service is running.') }}</p>
         </div>
       } @else {
         <div class="metrics-grid" aria-hidden="true">
@@ -58,7 +60,7 @@ const FAILED: ServiceMetrics = { available: false, error: 'The readings could no
 })
 export class MetricsTabComponent {
   private readonly api = inject(ProjectsApi);
-  private readonly store = inject(ServiceStore);
+  protected readonly store = inject(ServiceStore);
 
   protected readonly ranges = RANGES;
   protected readonly range = signal<MetricsRange>('1h');
