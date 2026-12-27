@@ -40,6 +40,14 @@ describe('deployProgress', () => {
     expect(deployProgress({ status: 'DEPLOYING' }, 'DOCKER').percent).toBeLessThan(100);
   });
 
+  it('says at which step a deploy failed', () => {
+    const progress = deployProgress({ status: 'FAILED', stage: 'deploying' }, 'DOCKER');
+    expect(progress.steps[progress.current]).toBe('Starting');
+    expect(progress.text).toBe('The container could not be started');
+    expect(deployProgress({ status: 'FAILED', stage: 'queued' }, 'DOCKER').text).toBe('The deploy failed before it started');
+    expect(deployProgress({ status: 'FAILED', stage: 'failed' }, 'DOCKER').text).toBe('The deploy failed');
+  });
+
   it('never shows a failed deploy at the last step', () => {
     const progress = deployProgress({ status: 'FAILED', stage: 'success' }, 'GITHUB');
     expect(progress.failed).toBe(true);

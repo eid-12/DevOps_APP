@@ -54,7 +54,9 @@ export function deployProgress(
   const steps = fromGitHub ? GITHUB_STEPS : IMAGE_STEPS;
   const failed = deployment.status === 'FAILED';
   const done = steps.length - 1;
-  const reached = GITHUB_STEP_OF[deployment.stage ?? ''] ?? GITHUB_STEP_OF[deployment.status] ?? 0;
+  // Failed deploys of earlier releases did not keep the step they had reached.
+  const unknown = failed && deployment.stage === 'failed';
+  const reached = unknown ? 1 : GITHUB_STEP_OF[deployment.stage ?? ''] ?? GITHUB_STEP_OF[deployment.status] ?? 0;
   // A deploy without a build has one step for everything between waiting and running.
   const step = fromGitHub || reached === 0 ? reached : reached === GITHUB_STEPS.length - 1 ? done : 1;
   const current = failed ? Math.min(step, done - 1) : step;
@@ -63,7 +65,7 @@ export function deployProgress(
     current,
     percent: current === done ? 100 : ((current + 0.5) / steps.length) * 100,
     failed,
-    text: failed ? failureText(reached, fromGitHub) : progressText(reached, fromGitHub)
+    text: unknown ? 'The deploy failed' : failed ? failureText(reached, fromGitHub) : progressText(reached, fromGitHub)
   };
 }
 

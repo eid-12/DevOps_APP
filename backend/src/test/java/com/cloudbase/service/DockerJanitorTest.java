@@ -162,9 +162,9 @@ class DockerJanitorTest {
         when(containers.list()).thenReturn(Mono.just(List.of()));
         when(images.list()).thenReturn(Mono.just(List.of()));
         when(stacks.list()).thenReturn(Mono.just(List.of(
-                new PortainerStack(7, "cb-proj-1a2b-svc-gone1", 1, HOUR_AGO),
-                new PortainerStack(8, "cb-proj-1a2b-svc-live", 1, HOUR_AGO),
-                new PortainerStack(9, "cloudbase-platform", 1, HOUR_AGO))));
+                new PortainerStack(7, "cb-proj-1a2b-svc-gone1", 1, HOUR_AGO, null, null),
+                new PortainerStack(8, "cb-proj-1a2b-svc-live", 1, HOUR_AGO, null, null),
+                new PortainerStack(9, "cloudbase-platform", 1, HOUR_AGO, null, null))));
 
         janitor.runPass();
 

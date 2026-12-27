@@ -40,7 +40,7 @@ public final class CustomerMessages {
                     + "ssl|handshake|\\b5(?:2\\d|30)\\b|\\b50[234]\\b|bad gateway|service unavailable|gateway time");
     private static final Pattern IMAGE = Pattern.compile(
             "pull access denied|manifest unknown|manifest for .* not found|repository does not exist|"
-                    + "no such image|image .* not found|not found: manifest|requested access to the resource is denied|"
+                    + "no such image|image .* not found|failed to resolve reference .* not found|not found: manifest|requested access to the resource is denied|"
                     + "unauthorized: authentication required|invalid reference format");
     /** Traces of the platform's insides: URLs, IP:port, API paths, the container manager and proxy by name. */
     private static final Pattern INTERNAL = Pattern.compile(

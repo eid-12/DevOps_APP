@@ -217,7 +217,7 @@ class DeploymentPipeline {
     private void replace(Job job, boolean standInServes) {
         ServiceEntity service = job.service();
         String deploymentId = job.deployment().getId();
-        deploying(deploymentId, "Waiting for the container to start…");
+        deploying(deploymentId, "Downloading the image if it is new, then starting the container…");
         startStack(job);
         recorder.stage(deploymentId, DeploymentStatus.DEPLOYING, "verify", "Configuring public URL and verifying the app…");
         // A Docker image may be a worker that never answers; an app built from GitHub, or one that answered before, does.

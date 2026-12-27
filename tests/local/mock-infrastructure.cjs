@@ -1,6 +1,8 @@
 // Synthetic infrastructure only: this process never contacts Docker, GitHub, NPM or a registry.
 // Stateful: created stacks yield "running" containers, so real deploy logic can finish successfully.
-// A file /tmp/fail-delete makes stack deletion fail (partial-failure tests). /tmp/slow-deploy delays stack creation.
+// A file /tmp/fail-delete makes stack deletion fail (partial-failure tests). /tmp/slow-deploy makes stacks take long.
+// Like Portainer 2.45, a stack call answers at once with status 3 (deploying); the containers appear when it is done.
+// An image tagged "no-such-tag" cannot be pulled.
 // Network, standalone-container and exec calls are recorded in order (GET /_ops) so a test can replay exactly what
 // the API asked for on a real Docker engine (tests/local/network_isolation.py).
 const http = require('node:http');
@@ -8,7 +10,14 @@ const fs = require('node:fs');
 let nextId = 100;
 const stacks = new Map(); // id -> { Id, Name, containers: [names] }
 const created = new Map(); // standalone containers (the edge): name -> { body, running }
-const containers = () => [...stacks.values()].flatMap(s => s.containers).concat([...created.keys()]);
+const containers = () => [...stacks.values()].filter(s => s.started || Date.now() >= s.readyAt && !s.error).flatMap(s => s.containers).concat([...created.keys()]);
+const deploy = (s, ms, file) => {
+  if (Date.now() >= s.readyAt && !s.error) s.started = true;
+  s.readyAt = Date.now() + ms;
+  s.error = file.includes(':no-such-tag') ? 'failed to deploy a stack: compose up operation failed: Error response from daemon: failed to resolve reference "docker.io/library/nginx:no-such-tag": docker.io/library/nginx:no-such-tag: not found' : '';
+};
+const stackBody = s => { const status = Date.now() < s.readyAt ? 3 : s.error ? 4 : 1;
+  return { Id: s.Id, Name: s.Name, EndpointId: 1, Status: status, DeploymentStatus: [{ Status: 3 }, ...(status === 3 ? [] : [{ Status: status, Message: s.error }])] }; };
 const networks = new Map(); // name -> Set of member container names
 const subnets = new Map(); // name -> CIDR reported in IPAM
 const ops = [];
@@ -141,7 +150,11 @@ http.createServer((req, res) => {
       return res.end(frame(fs.existsSync('/tmp/broken-version') && cmd.includes('-next:') ? '500' : '200'));
     }
     else if (req.method === 'GET' && path === '/api/status') body = { Version: 'local-test-stub' };
-    else if (req.method === 'GET' && path === '/api/stacks') body = [...stacks.values()].map(({ Id, Name }) => ({ Id, Name, EndpointId: 1 }));
+    else if (req.method === 'GET' && path === '/api/stacks') body = [...stacks.values()].map(stackBody);
+    else if (req.method === 'GET' && /^\/api\/stacks\/\d+$/.test(path)) {
+      const st = stacks.get(Number(path.split('/').at(-1)));
+      if (st) body = stackBody(st); else { code = 404; body = { message: 'Not found' }; }
+    }
     else if (req.method === 'GET' && /\/containers\/json$/.test(path)) body = containers().map(n => ({ Id: n, Names: ['/' + n], State: 'running', Status: 'Up', Image: 'synthetic' }));
     else if (req.method === 'GET' && /\/containers\/[^/]+\/json$/.test(path)) {
       const n = path.split('/').at(-2);
@@ -161,16 +174,20 @@ http.createServer((req, res) => {
       // env: what the API passed to the stack (synthetic lab values), so tests can check variable resolution.
       const s = { Id: nextId++, Name: b.name ?? b.Name, containers: names, env: b.env ?? b.Env ?? [] };
       stacks.set(s.Id, s);
-      body = { Id: s.Id, Name: s.Name };
-      if (fs.existsSync('/tmp/slow-deploy')) return setTimeout(send, 8000);
+      deploy(s, fs.existsSync('/tmp/slow-deploy') ? 8000 : 700, String(b.stackFileContent));
+      body = stackBody(s);
     } else if (req.method === 'POST' && path.endsWith('/images/create')) {
       res.writeHead(200, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ status: 'Status: Downloaded newer image for synthetic' }) + String.fromCharCode(10));
     } else if (req.method === 'PUT' && /\/api\/stacks\/\d+/.test(path)) {
       const st = stacks.get(Number(path.split('/').at(-1)));
-      if (st) { const u = json(); st.env = u.env ?? u.Env ?? st.env; }
-      body = st ?? {};
-      if (fs.existsSync('/tmp/slow-deploy')) return setTimeout(send, 20000);
+      if (!st) { code = 404; body = { message: 'Not found' }; }
+      else if (Date.now() < st.readyAt) { code = 409; body = { message: 'Unable to update stack', details: 'Stack deployment is already in progress' }; }
+      else {
+        const u = json(); st.env = u.env ?? u.Env ?? st.env;
+        deploy(st, fs.existsSync('/tmp/slow-deploy') ? 20000 : 700, String(u.stackFileContent));
+        body = stackBody(st);
+      }
     } else if (req.method === 'DELETE' && /\/api\/stacks\/\d+/.test(path)) {
       if (fs.existsSync('/tmp/fail-delete')) { code = 500; body = { message: 'synthetic delete failure' }; }
       else { stacks.delete(Number(path.split('/').at(-1))); code = 204; }

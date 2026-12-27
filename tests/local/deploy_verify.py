@@ -114,6 +114,13 @@ if dbs[0] == 201:
 else:
     check('database service created', False, dbs)
 
+# An image that does not exist: Portainer accepts the stack first and fails afterwards
+bad = post(f'/api/projects/{pid}/services', {'name': 'bad-tag', 'sourceType': 'DOCKER', 'sourceDetails': {'imageName': 'nginx', 'imageTag': 'no-such-tag',
+           'containerPort': 80}, 'quota': {'memoryMb': 64, 'cpuMilli': 100, 'storageGb': 0}}, t, str(uuid.uuid4()))
+bd = settle(bad[1]['id'])
+check('a missing image fails the deploy at the step it reached and says so', bd[0]['status'] == 'FAILED' and bd[0].get('stage') == 'deploying' and 'image could not be downloaded' in (bd[0].get('errorMessage') or ''), bd[0])
+request('DELETE', '/api/projects/services/' + bad[1]['id'], token=t)
+
 # Deploy joining
 mock('touch', '/tmp/slow-deploy')
 x = post(f'/api/projects/services/{sid}/deploy', {'imageTag': 'alpine'}, t)

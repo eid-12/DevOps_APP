@@ -9,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import reactor.core.publisher.Mono;
+import reactor.util.retry.Retry;
 
 import java.time.Duration;
 import java.util.HashMap;
@@ -25,6 +26,11 @@ public class StackClient {
     };
     private static final int MAX_ERROR = 400;
     static final Duration REGISTRY_WAIT = Duration.ofSeconds(5);
+    private static final Duration ASK_EVERY = Duration.ofSeconds(1);
+    private static final int ASK_AGAIN = 5;
+    private static final int NOT_FOUND = 404;
+    /** Portainer is still busy with the deploy before this one. */
+    private static final int CONFLICT = 409;
 
     private final PortainerConnection portainer;
 
@@ -39,6 +45,12 @@ public class StackClient {
         StackException(String action, int status, String detail) {
             super("Portainer stack " + action + " failed (" + status + "): " + detail);
             this.status = status;
+        }
+
+        /** It was accepted and failed afterwards, so there is no HTTP status. */
+        StackException(String action, String detail) {
+            super("Portainer stack " + action + " failed: " + detail);
+            this.status = 0;
         }
     }
 
@@ -59,7 +71,8 @@ public class StackClient {
     }
 
     /**
-     * Creates the stack, or updates it when it exists. {@code env} fills the {@code ${VAR}} placeholders of the
+     * Creates the stack, or updates it when it exists, and completes when Portainer is done with it: newer
+     * versions (seen with 2.45) answer at once and pull the images and replace the containers afterwards. {@code env} fills the {@code ${VAR}} placeholders of the
      * compose file and shows in Portainer's stack page.
      *
      * @param knownId the id it had at the last deploy, or null
@@ -67,12 +80,43 @@ public class StackClient {
     public Mono<PortainerStack> upsert(String name, String compose, List<Map<String, String>> env, Integer knownId,
                                        boolean pullImage) {
         Mono<PortainerStack> byName = Mono.defer(() -> findByName(name)
-                .flatMap(found -> update(found.id(), compose, env, pullImage))
-                .switchIfEmpty(Mono.defer(() -> create(name, compose, env))));
+                .flatMap(found -> updateAndWait(found.id(), compose, env, pullImage))
+                .switchIfEmpty(Mono.defer(() -> create(name, compose, env).flatMap(stack -> whenDone("create", stack)))));
         // A stack someone removed in Portainer is simply created again.
-        Mono<PortainerStack> attempt = knownId == null ? byName : update(knownId, compose, env, pullImage)
-                .onErrorResume(StackException.class, e -> e.status == 404 ? byName : Mono.error(e));
+        Mono<PortainerStack> attempt = knownId == null ? byName : updateAndWait(knownId, compose, env, pullImage)
+                .onErrorResume(StackException.class, e -> e.status == NOT_FOUND ? byName : Mono.error(e));
         return attempt.retryWhen(RegistryTrouble.retry(REGISTRY_WAIT));
+    }
+
+    private Mono<PortainerStack> updateAndWait(int id, String compose, List<Map<String, String>> env, boolean pullImage) {
+        Mono<PortainerStack> update = Mono.defer(() -> update(id, compose, env, pullImage));
+        return update
+                // A cancelled deploy, or one a restart of the API interrupted, goes on in Portainer: let it end first.
+                .onErrorResume(StackException.class, e -> e.status == CONFLICT ? settled(id).then(update) : Mono.error(e))
+                .flatMap(stack -> whenDone("update", stack));
+    }
+
+    private Mono<PortainerStack> whenDone(String action, PortainerStack accepted) {
+        Mono<PortainerStack> done = accepted.isDeploying() ? settled(accepted.id()) : Mono.just(accepted);
+        return done.flatMap(stack -> stack.failure() == null ? Mono.just(stack)
+                : Mono.error(new StackException(action, shorten(stack.failure()))));
+    }
+
+    /** The stack once Portainer no longer works on it, whether that went well or not. The caller limits the wait. */
+    private Mono<PortainerStack> settled(int id) {
+        return find(id)
+                .retryWhen(Retry.fixedDelay(ASK_AGAIN, ASK_EVERY).filter(e -> !(e instanceof StackException))
+                        .onRetryExhaustedThrow((spec, signal) -> signal.failure()))
+                .filter(stack -> !stack.isDeploying())
+                .repeatWhenEmpty(asked -> asked.delayElements(ASK_EVERY));
+    }
+
+    private Mono<PortainerStack> find(int id) {
+        return portainer.http().get()
+                .uri("/api/stacks/{id}", id)
+                .retrieve()
+                .onStatus(HttpStatusCode::is4xxClientError, response -> failure("lookup", response))
+                .bodyToMono(PortainerStack.class);
     }
 
     private Mono<PortainerStack> create(String name, String compose, List<Map<String, String>> env) {

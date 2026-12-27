@@ -192,10 +192,10 @@ public class DeploymentRecorder {
         return true;
     }
 
+    /** The stage stays as it is: with the status it says how far the deployment came. */
     private static void finish(DeploymentEntity deployment, DeploymentStatus status, String error, String line) {
         deployment.setStatus(status);
         deployment.setFinishedAt(Instant.now());
-        if (status == DeploymentStatus.FAILED) deployment.setStage("failed");
         if (deployment.getErrorMessage() == null || deployment.getErrorMessage().isBlank()) {
             deployment.setErrorMessage(error);
         }

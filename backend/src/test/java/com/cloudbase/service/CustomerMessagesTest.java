@@ -27,6 +27,8 @@ class CustomerMessagesTest {
         for (String raw : List.of(
                 "Error response from daemon: pull access denied for acme/private, repository does not exist",
                 "manifest for nginx:no-such-tag not found: manifest unknown",
+                "Portainer stack create failed: failed to deploy a stack: compose up operation failed: Error response from daemon: "
+                        + "failed to resolve reference \"docker.io/library/nginx:nope\": docker.io/library/nginx:nope: not found",
                 "GitHub image ghcr.io/o/r:abc1234 not found yet")) {
             assertEquals(CustomerMessages.IMAGE_NOT_FOUND, CustomerMessages.deployFailure(raw), raw);
         }

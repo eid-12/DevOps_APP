@@ -34,7 +34,7 @@ PLATFORM = RUN + '-platform'
 PASSWORD = 'Local-Qa-Only!2026'
 ADMIN = 'admin@cloudbase.test'
 NPM_IMAGE = 'jc21/nginx-proxy-manager:2.11.3'
-PORTAINER_IMAGE = 'portainer/portainer-ce:2.21.5'
+PORTAINER_IMAGE = 'portainer/portainer-ce:2.45.3'  # the version production runs
 results, ports, seen_projects = [], {}, set()
 
 
@@ -171,7 +171,11 @@ def platform(jar):
     base = f"http://127.0.0.1:{ports['portainer']}/api"
     if not wait(lambda: http('GET', base + '/status')[0] == 200, 90):
         raise RuntimeError('portainer did not start')
-    http('POST', base + '/users/admin/init', {'Username': 'admin', 'Password': PASSWORD + PASSWORD})
+    # Newer versions print a one-time token for the first administrator.
+    setup = re.search(r'setup_token=([\w-]+)', subprocess.run(['docker', 'logs', RUN + '-portainer'], capture_output=True, text=True,
+                                                                encoding='utf-8', errors='replace').stderr)
+    http('POST', base + '/users/admin/init', {'Username': 'admin', 'Password': PASSWORD + PASSWORD},
+         {'X-Setup-Token': setup.group(1)} if setup else None)
     jwt = http('POST', base + '/auth', {'Username': 'admin', 'Password': PASSWORD + PASSWORD})[1]['jwt']
     auth = {'Authorization': 'Bearer ' + jwt}
     code, ep = http('POST', base + '/endpoints', headers=auth, form={'Name': 'local', 'EndpointCreationType': 1})
@@ -417,14 +421,17 @@ def main():
         # 6. Deleting a service leaves nothing behind: its container, its anonymous volumes and its image go,
         #    while an image other services still run (postgres) stays and other tenants are untouched.
         had_mongo = docker('images', '-q', 'mongo:7', check_rc=False) != ''
-        docker('pull', '-q', 'mongo:7', check_rc=False)  # pulled up front so the deploy is not timed on a download
+        docker('rmi', 'mongo:7', check_rc=False)  # so the deploy has to download it, which takes longer than a start
         tn = tenants[0]
         code, m = api('POST', f"/api/projects/{tn['pid']}/services", {
             'name': f"{tn['tag']}-mongo", 'sourceType': 'DATABASE', 'sourceDetails': {'dbType': 'MONGODB'},
             'quota': {'memoryMb': 256, 'cpuMilli': 200, 'storageGb': 1}}, tn['token'])
         mongo_deployed = code == 201 and wait(lambda: (api('GET', f"/api/projects/services/{m['id']}/deployments",
-                                                           token=tn['token'])[1] or [{}])[0].get('status') == 'SUCCESS', 240, 2)
-        check('[delete cleanup] a MongoDB database deploys', mongo_deployed)
+                                                           token=tn['token'])[1] or [{}])[0].get('status') in ('SUCCESS', 'FAILED'), 400, 2)
+        mongo_dep = (api('GET', f"/api/projects/services/{m['id']}/deployments", token=tn['token'])[1] or [{}])[0]
+        mongo_deployed = mongo_dep.get('status') == 'SUCCESS'
+        check('[delete cleanup] a MongoDB database deploys although its image has to be downloaded first', mongo_deployed,
+              (mongo_dep.get('status'), mongo_dep.get('errorMessage')))
         mongo_name = 'cb-' + m['id'] if code == 201 else ''
         mongo_volumes = [v for v in docker('inspect', '-f', '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}',
                                            mongo_name, check_rc=False).split() if len(v) == 64]

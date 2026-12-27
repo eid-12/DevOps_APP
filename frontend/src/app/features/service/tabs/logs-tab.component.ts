@@ -9,7 +9,7 @@ import { RealtimeService } from '@core/realtime.service';
 import { StickToBottomDirective } from '@shared/directives/stick-to-bottom.directive';
 import { saveFile } from '@shared/save-file';
 import { SelectComponent, SelectOption } from '@shared/ui/select.component';
-import { LevelFilter, filterLogs, logsAsText } from '../data/log-filter';
+import { LevelFilter, filterLogs, logsAsText, newestTime } from '../data/log-filter';
 import { ServiceStore } from '../data/service.store';
 
 const LEVELS: SelectOption<LevelFilter>[] = [
@@ -66,8 +66,8 @@ export class LogsTabComponent {
   protected readonly levels = LEVELS;
   protected readonly level = signal<LevelFilter>('all');
   protected readonly text = signal('');
-  /** Time of the newest line when the screen was cleared; reading the logs again does not bring those back. */
-  private readonly clearedAt = signal('');
+  /** Time of the newest line (epoch milliseconds) when the screen was cleared; reading the logs again does not bring those back. */
+  private readonly clearedAt = signal(-Infinity);
   protected readonly live = signal(true);
   protected readonly lines = signal<ServiceLogLine[]>([]);
   protected readonly refresh = new Subject<void>();
@@ -111,7 +111,7 @@ export class LogsTabComponent {
   }
 
   protected clear(): void {
-    this.clearedAt.set(this.lines().at(-1)?.timestamp ?? '');
+    this.clearedAt.set(newestTime(this.lines()));
   }
 
   protected download(): void {

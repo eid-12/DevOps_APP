@@ -94,7 +94,7 @@ class DeploymentPipelineTest {
         when(edge.edgeName()).thenReturn("edge");
         when(networks.ensureProjectNetwork(any(), any())).thenReturn(Mono.empty());
         isolationIs(TenantIsolationVerifier.Result.PROTECTED);
-        when(stacks.upsert(any(), any(), any(), any(), anyBoolean())).thenReturn(Mono.just(new PortainerStack(7, "cb-p-s", 1, null)));
+        when(stacks.upsert(any(), any(), any(), any(), anyBoolean())).thenReturn(Mono.just(new PortainerStack(7, "cb-p-s", 1, null, null, null)));
         when(containers.waitUntilRunning(any(), anyInt(), anyLong())).thenReturn(Mono.empty());
         when(domains.primaryHost(app)).thenReturn("app.example.test");
     }
